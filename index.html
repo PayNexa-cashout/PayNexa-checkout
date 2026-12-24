@@ -183,7 +183,7 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
   <p class="subto">Payment to</p>
   <p class="payee">PayNexa Digital</p>
   <div class="amt">
-   <span class="big" id="bigAmount">$149.00</span>
+   <span class="big" id="bigAmount">$0.00</span>
    <span class="per">one-time</span>
   </div>
 
@@ -194,7 +194,7 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
     <svg class="chev" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5l4 4 4-4"/></svg>
    </div>
    <div class="field" id="amountField">
-    <input id="amount" inputmode="decimal" placeholder="0.00" value="149.00" aria-label="Amount">
+    <input id="amount" inputmode="decimal" placeholder="0.00" value="0.00" aria-label="Amount">
    </div>
   </div>
   <p class="err" id="err-amount" role="alert"></p>
@@ -205,7 +205,7 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
   </div>
 
   <hr class="sep">
-  <div class="sumrow"><span class="lbl">Subtotal</span><span class="v" id="subtotal">$149.00</span></div>
+  <div class="sumrow"><span class="lbl">Subtotal</span><span class="v" id="subtotal">$0.00</span></div>
 
   <button class="promobtn" onclick="togglePromo()">Add discount code</button>
   <div class="promoform" id="promoForm">
@@ -220,7 +220,7 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
    <span class="v" id="feeAmount">$0.00</span>
   </div>
   <hr class="sep">
-  <div class="tot"><span>Total due</span><span class="v" id="totalAmount">$149.00</span></div>
+  <div class="tot"><span>Total due</span><span class="v" id="totalAmount">$0.00</span></div>
  </section>
 
  <section class="right">
@@ -301,9 +301,9 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
 
   <label class="check biz"><input type="checkbox" id="business"><span>I'm purchasing as a business</span></label>
 
-  <button class="subscribe" id="payBtn" onclick="submitPayment()">Pay $149.00</button>
+  <button class="subscribe" id="payBtn" onclick="submitPayment()">Pay $0.00</button>
 
-  <p class="legal">By confirming, you authorize PayNexa Digital to charge your card for <span id="legalAmt">$149.00</span> in <span id="legalCur">USD</span>. Payments are one-time and non-recurring.</p>
+  <p class="legal">By confirming, you authorize PayNexa Digital to charge your card for <span id="legalAmt">$0.00</span> in <span id="legalCur">USD</span>. Payments are one-time and non-recurring.</p>
 
   <div class="pw">
    <span>Powered by <span class="stripe">stripe</span></span>
