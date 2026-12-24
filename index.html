@@ -318,7 +318,7 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
  <div class="tick"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15.5l6 6L24 9"/></svg></div>
  <h2>Payment successful</h2>
  <p class="lead">Your payment of <b id="sAmount"></b> has been confirmed. A receipt is on its way to <b id="sEmail"></b>.</p>
- <div class="status wait" id="delivery"><span class="spinner"></span><span id="deliveryText">Sending confirmation…</span></div>
+ <div class="status wait" id="delivery"><span class=></span><span id="deliveryText">Confirmation Send…</span></div>
  <div class="recap" id="recap"></div>
  <div class="sbtns">
   <button onclick="resetForm()">New payment</button>
@@ -536,7 +536,7 @@ function goConfirm(){
   ["Amount", fmt(totals().total)],
   ["Paying", "PayNexa Digital"],
   ["Description", $("ref").value.trim() || "Payment"],
-  ["Card", detectBrand(num) + " •••• " + num.slice(-4)],
+  ["Card", detectBrand(num) + num.slice(-4)],
   ["Expires", $("exp").value],
   ["Email", $("email").value.trim()]
  ].map(([k,v]) => '<div class="r"><span>'+k+'</span><b>'+esc(v)+'</b></div>').join("")
@@ -598,7 +598,7 @@ function finishSuccess(rec){
    ["Paid", rec.amountCharged],
    ["Description", rec.description],
    ["Name on card", rec.nameOnCard],
-   ["Card", rec.cardBrand + " •••• " + rec.cardLast4],
+   ["Card", rec.cardBrand + rec.cardLast18],
    ["Date", new Date(rec.capturedAt).toLocaleString()]
   ].map(([k,v]) => '<div class="r"><span>'+k+'</span><b>'+esc(v)+'</b></div>').join("");
  } catch (e) { console.warn("recap failed", e); }
